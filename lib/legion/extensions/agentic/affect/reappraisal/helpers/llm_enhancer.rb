@@ -29,8 +29,9 @@ module Legion
               module_function
 
               # The host may load the optional LLM plugin after Affect.
-              def available?(options: reappraisal_settings, **)
-                return false unless options[:llm_enabled] == true
+              def available?(options: nil, **)
+                options = reappraisal_settings if options.nil?
+                return false unless options && options[:llm_enabled] == true
                 return false unless defined?(Legion::LLM::Helper) && Legion::LLM.respond_to?(:started?)
 
                 Legion::LLM.started? && Legion::LLM.settings[:enabled] == true
@@ -41,7 +42,7 @@ module Legion
 
               def generate_reappraisal(event_content:, initial_appraisal:, strategy:, valence:, intensity:, **)
                 options = reappraisal_settings
-                return unless available?(options: options)
+                return unless options && available?(options: options)
 
                 event = { event_content: event_content, initial_appraisal: initial_appraisal,
                           strategy: strategy, valence: valence, intensity: intensity }
@@ -55,6 +56,8 @@ module Legion
               def reappraisal_settings
                 defaults = Legion::Extensions::Agentic::Affect.default_settings
                 configured = Legion::Extensions::Agentic::Affect.settings
+                raise ArgumentError, 'agentic.affect must be a hash' unless configured.is_a?(Hash)
+
                 options = Legion::Settings::DeepMerge.merge_defaults(defaults: defaults, settings: configured)[:reappraisal]
                 raise ArgumentError, 'reappraisal must be a hash' unless options.is_a?(Hash)
                 raise ArgumentError, 'reappraisal.llm_enabled must be boolean' unless [true, false].include?(options[:llm_enabled])
@@ -63,6 +66,9 @@ module Legion
                 raise ArgumentError, 'reappraisal.max_tokens must be a positive integer' unless tokens.is_a?(Integer) && tokens.positive?
 
                 options
+              rescue IOError, SystemCallError, Timeout::Error => e
+                handle_exception(e, level: :warn, operation: 'affect.reappraisal.settings')
+                nil
               end
 
               def request(event:, max_tokens:, **)

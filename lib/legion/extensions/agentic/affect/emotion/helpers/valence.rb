@@ -19,24 +19,10 @@ module Legion
               # Momentum
               MOMENTUM_ALPHA = 0.3
 
-              # Source urgency map (spec Section 3.2)
-              SOURCE_URGENCY = {
-                firmware_violation: 1.0,
-                human_direct:       0.9,
-                direct_address:     0.8,
-                mesh_priority:      0.7,
-                scheduled:          0.4,
-                partner_absence:    0.2,
-                ambient:            0.1
-              }.freeze
-
               # Partner absence importance scaling
               ABSENCE_BASE_IMPORTANCE = 0.4
               ABSENCE_IMPORTANCE_SCALE = 0.1
               ABSENCE_MAX_IMPORTANCE = 0.7
-
-              # Familiarity saturation (spec Section 3.5)
-              FAMILIARITY_SATURATION = 100
 
               module_function
 

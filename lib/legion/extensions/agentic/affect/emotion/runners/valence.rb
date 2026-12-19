@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'legion/logging'
+require 'legion/extensions/agentic/affect/helpers/emotion_settings'
 require 'legion/extensions/agentic/affect/emotion/helpers/valence'
 require 'legion/extensions/agentic/affect/emotion/helpers/baseline'
 
@@ -18,12 +19,16 @@ module Legion
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def evaluate_valence(signal:, source_type: :ambient, deadline: nil, domain: nil, **)
+                policy = Legion::Extensions::Agentic::Affect::Helpers::EmotionSettings.valence
                 baseline = emotion_baseline
+                inputs = policy[:signal_defaults]
+                # Absent and false hints use the configured default. An explicit numeric zero is evidence.
+                inputs = inputs.to_h { |field, default| [field, signal[field] || default] } if signal.is_a?(Hash)
 
-                urgency_raw = compute_urgency(signal, source_type, deadline)
-                importance_raw = compute_importance(signal, domain)
-                novelty_raw = compute_novelty(signal)
-                familiarity_raw = compute_familiarity(domain)
+                urgency_raw = compute_urgency(hint: inputs[:urgency_hint], source_type: source_type, deadline: deadline, policy: policy)
+                importance_raw = compute_importance(inputs: inputs, weights: policy[:importance_weights])
+                novelty_raw = inputs[:novelty_score]
+                familiarity_raw = compute_familiarity(domain: domain, saturation: policy[:familiarity_saturation])
 
                 valence = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.new_valence(
                   urgency:     baseline.normalize(urgency_raw, :urgency),
@@ -129,39 +134,29 @@ module Legion
                 domain_counts[domain] += 1
               end
 
-              def compute_urgency(signal, source_type, deadline)
+              def compute_urgency(hint:, source_type:, deadline:, policy:, **)
                 deadline_urgency = 0.0
                 if deadline
                   remaining = [(deadline - Time.now.utc).to_f, 0.0].max
-                  max_window = 86_400.0 # 24 hours
-                  deadline_urgency = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.clamp(1.0 - (remaining / max_window))
+                  deadline_urgency = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.clamp(
+                    1.0 - (remaining / policy[:deadline_window_seconds])
+                  )
                 end
 
-                source_urgency = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence::SOURCE_URGENCY.fetch(source_type, 0.1)
-
-                pattern_urgency = signal.is_a?(Hash) ? (signal[:urgency_hint] || 0.0) : 0.0
-
-                (deadline_urgency * 0.5) + (source_urgency * 0.3) + (pattern_urgency * 0.2)
+                # Only the caller's source type selects a score. Signal fields cannot supply a source or weights.
+                source = policy[:source_urgency].fetch(source_type) { policy[:unknown_source_urgency] }
+                weights = policy[:urgency_weights]
+                (deadline_urgency * weights[:deadline]) + (source * weights[:source]) + (hint * weights[:hint])
               end
 
-              def compute_importance(signal, _domain)
-                domain_weight = signal.is_a?(Hash) ? (signal[:domain_weight] || 0.5) : 0.5
-                impact_scope = signal.is_a?(Hash) ? (signal[:impact_scope] || 0.3) : 0.3
-                reversibility = signal.is_a?(Hash) ? (signal[:reversibility] || 0.5) : 0.5
-                outcome_severity = signal.is_a?(Hash) ? (signal[:outcome_severity] || 0.3) : 0.3
-
-                (domain_weight * 0.3) + (impact_scope * 0.2) +
-                  ((1.0 - reversibility) * 0.25) + (outcome_severity * 0.25)
+              def compute_importance(inputs:, weights:, **)
+                (inputs[:domain_weight] * weights[:domain]) + (inputs[:impact_scope] * weights[:impact]) +
+                  ((1.0 - inputs[:reversibility]) * weights[:irreversibility]) + (inputs[:outcome_severity] * weights[:severity])
               end
 
-              def compute_novelty(signal)
-                signal.is_a?(Hash) ? (signal[:novelty_score] || 0.5) : 0.5
-              end
-
-              def compute_familiarity(domain)
+              def compute_familiarity(domain:, saturation:, **)
                 signal_count = domain_counts.fetch(domain, 0)
-                saturation = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence::FAMILIARITY_SATURATION
-                Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.clamp(signal_count.to_f / saturation)
+                Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.clamp(signal_count.fdiv(saturation))
               end
             end
           end

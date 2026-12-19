@@ -3,11 +3,14 @@
 ## [0.1.15] - 2026-12-18
 ### Added
 - Add the stateless `Affect::Helpers::InitiativeDrive.call` helper. It replays a bounded history of confirmed human benefit and can favor clarification after an uncertain inference or unexpected rejection.
-- Configure the report window, optional LLM reappraisal and output token budget under `extensions.agentic.affect`.
+- Configure the report window, signed success and failure signals, clarification bonus cap, optional LLM reappraisal and output token budget under `extensions.agentic.affect`. The cap cannot exceed 5%.
+
+### Changed
+- Read urgency, importance, familiarity, signal defaults and gut confidence from `extensions.agentic.affect.emotion`. Configure `valence.source_urgency` and `valence.familiarity_saturation` in place of the former `SOURCE_URGENCY` and `FAMILIARITY_SATURATION` constants. Reject invalid weights and thresholds before changing emotional state.
 
 ### Fixed
 - Send reappraisal through the normal structured LLM helper as an identified service. Skip recursive advisory review and debate while retaining policy checks, audit and metering.
-- Report original operational exceptions through `handle_exception`. Keep supplied or mechanical appraisals when inference is unavailable or invalid and propagate programming errors.
+- Report original operational exceptions through `handle_exception`. Keep supplied or mechanical appraisals when settings cannot be read or inference is unavailable or invalid. Retry settings on the next event. Invalid configuration and programming errors still propagate.
 - Preserve domain familiarity across observations and decay idle momentum toward rest. Pass the domain to `track_domain` as `domain:`.
 - Load emotion helpers when using the client or either runner without booting the LegionIO host.
 

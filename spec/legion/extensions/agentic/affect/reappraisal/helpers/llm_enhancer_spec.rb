@@ -91,6 +91,54 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnh
       end
     end
 
+    it 'reports a settings read failure once on direct availability checks' do
+      error = IOError.new('configuration read failed')
+      expect(Legion::Extensions::Agentic::Affect).to receive(:settings).once.and_raise(error)
+      expect(enhancer).to receive(:handle_exception).once.with(equal(error), level: :warn, operation: 'affect.reappraisal.settings').and_call_original
+      expect(client).not_to receive(:structured)
+      expect(enhancer.available?).to be(false)
+    end
+
+    it 'stays local on a settings timeout and retries the settings read on the next event' do
+      error = Timeout::Error.new('configuration timed out')
+      expect(Legion::Extensions::Agentic::Affect).to receive(:settings).once.ordered.and_raise(error)
+      expect(Legion::Extensions::Agentic::Affect).to receive(:settings).once.ordered.and_return({})
+      expect(enhancer).to receive(:handle_exception).once.with(equal(error), level: :warn, operation: 'affect.reappraisal.settings').and_call_original
+      expect(client).to receive(:structured).once.and_return(answer)
+      expect(enhancer.generate_reappraisal(**event)).to be_nil
+      expect(enhancer.generate_reappraisal(**event)).to eq(new_appraisal: 'The incident exposed a missing recovery step.')
+    end
+
+    it 'preserves manual and mechanical appraisals without dispatch if the settings file is unavailable' do
+      error = Errno::EACCES.new('test configuration')
+      expect(Legion::Extensions::Agentic::Affect).to receive(:settings).twice.and_raise(error)
+      expect(enhancer).to receive(:handle_exception).twice.with(equal(error), level: :warn, operation: 'affect.reappraisal.settings').and_call_original
+      expect(client).not_to receive(:structured)
+      engine = Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::ReappraisalEngine.new
+      runner = Legion::Extensions::Agentic::Affect::Reappraisal::Client.new(engine: engine)
+      input = { content: event[:event_content], valence: event[:valence], intensity: event[:intensity], appraisal: event[:initial_appraisal] }
+      manual = runner.register_event(**input)[:event_id]
+      automatic = runner.register_event(**input)[:event_id]
+      runner.reappraise_event(event_id: manual, strategy: event[:strategy], new_appraisal: 'manual recovery')
+      runner.auto_reappraise_event(event_id: automatic)
+      expect(engine.events[manual].appraisal).to eq('manual recovery')
+      expect(engine.events[automatic].appraisal).to eq(engine.class.mechanical_appraisal(:reinterpretation, event[:valence]))
+    end
+
+    it 'surfaces broken settings and programming errors without logging them as temporary failures' do
+      expect(enhancer).not_to receive(:handle_exception)
+      expect(client).not_to receive(:structured)
+      [false, { reappraisal: nil }, { reappraisal: { llm_enabled: 'false' } }].each do |config|
+        allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_return(config)
+        expect { enhancer.available? }.to raise_error(ArgumentError)
+        expect { enhancer.generate_reappraisal(**event) }.to raise_error(ArgumentError)
+      end
+      error = NoMethodError.new('bad settings accessor')
+      allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_raise(error)
+      expect { enhancer.available? }.to raise_error(error)
+      expect { enhancer.generate_reappraisal(**event) }.to raise_error(error)
+    end
+
     it 'reports the original readiness exception once and keeps the mechanical fallback' do
       error = IOError.new('status unavailable')
       allow(Legion::LLM).to receive(:started?).and_raise(error)

@@ -82,7 +82,9 @@ Affect reads the most recent 200 rows by default, ignores replayed, generated an
 internal reports, and counts each valid report ID once. It rebuilds the reward
 model on every call, so reading the same history twice gives the same score.
 An uncertain early inference or unexpected rejection can give a clarification
-up to 5% extra weight. The score grants no permissions.
+up to 5% extra weight. The score grants no permissions. Set a lower bonus cap
+to reduce this influence or set it to zero to keep measuring prediction error
+without changing priorities.
 
 ## Reappraisal
 
@@ -93,18 +95,50 @@ skipping GAIA advisory review. Affect also disables debate for this request.
 The separate gut check can still examine routing statistics. The request asks
 the provider to select no tools. The host can still attach built-in definitions.
 
-If inference is disabled or unavailable, a provider fails, or the result is
-invalid, the runner keeps the supplied appraisal or uses the automatic local
-strategy. Operational failures go to `handle_exception` with the original
-exception. Programming errors propagate.
+If settings cannot be read, inference is unavailable, or a provider returns
+an unusable result, the runner keeps the supplied appraisal or uses the
+automatic local strategy. An I/O failure reading settings skips the model call
+and reports the original exception once through `handle_exception`. The next
+event reads settings again. Invalid settings and programming errors propagate.
 
 Configure these keys under `extensions.agentic.affect`.
 
 | Key | Default | Effect |
 |---|---|---|
 | `initiative_drive.report_limit` | `200` | Read between 1 and 200 recent reports. |
+| `initiative_drive.success_signal` | `1.0` | Weight a confirmed benefit with a positive number up to 1. |
+| `initiative_drive.failure_signal` | `-1.0` | Weight a confirmed miss with a negative number no lower than −1. |
+| `initiative_drive.max_clarification_bonus` | `0.05` | Limit both sources of extra weight to a value from 0 to 0.05. The cap rounds down to six decimal places. |
 | `reappraisal.llm_enabled` | `true` | Set to `false` to keep reappraisal local. |
 | `reappraisal.max_tokens` | `256` | Set a positive integer output budget. |
+
+## Emotion scoring
+
+GAIA calls `evaluate_valence` and `gut_instinct` during a tick. Each call reads
+one snapshot under `extensions.agentic.affect.emotion` before updating the
+baseline or momentum. Partial settings keep the defaults for omitted fields.
+Scores and thresholds must be finite numbers from 0 to 1. Each group of
+weights must sum to 1. Windows and saturation counts are positive integers.
+
+| Key | Default |
+|---|---|
+| `valence.deadline_window_seconds` | `86400` |
+| `valence.familiarity_saturation` | `100` signals in one domain |
+| `valence.unknown_source_urgency` | `0.1` |
+| `valence.source_urgency` | `firmware_violation` 1, `human_direct` 0.9, `direct_address` 0.8, `mesh_priority` 0.7, `scheduled` 0.4, `partner_absence` 0.2, `ambient` 0.1 |
+| `valence.signal_defaults` | `urgency_hint` 0, `domain_weight` 0.5, `impact_scope` 0.3, `reversibility` 0.5, `outcome_severity` 0.3, `novelty_score` 0.5 |
+| `valence.urgency_weights` | `deadline` 0.5, `source` 0.3, `hint` 0.2 |
+| `valence.importance_weights` | `domain` 0.3, `impact` 0.2, `irreversibility` 0.25, `severity` 0.25 |
+| `gut.memory_saturation` | `10` memory signals |
+| `gut.confidence_weights` | `consensus` 0.6, `evidence` 0.4 |
+| `gut.confidence_threshold` | `0.5`, unless the caller passes a threshold |
+| `gut.thresholds` | `alarm_urgency` 0.7, `alarm_importance` 0.7, `heightened_arousal` 0.7, `explore_novelty` 0.7, `explore_familiarity` 0.3, `attend_importance` 0.6, `calm_arousal` 0.2 |
+
+The caller's source type selects the urgency score. The source map accepts
+only the listed keys and has no effect on caller identity or permissions.
+Keep `calm_arousal` below `heightened_arousal`. Signal classification still
+checks for an alarm first. A lower memory saturation makes each observation
+contribute more evidence until the evidence score reaches 1.
 
 ## Notes
 

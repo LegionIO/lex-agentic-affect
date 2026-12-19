@@ -45,6 +45,66 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Valence do
       expect(with_deadline[:valence][:urgency]).to be >= no_deadline[:valence][:urgency]
     end
 
+    it 'uses the configured source map and fallback without treating untrusted signal fields as caller identity' do
+      policy = { source_urgency: { ambient: 0.675 }, unknown_source_urgency: 0.625,
+                 urgency_weights: { deadline: 0, source: 1, hint: 0 } }
+      config = { emotion: { valence: policy.freeze }.freeze }.freeze
+      allow(Legion::Settings).to receive(:[]).and_call_original
+      allow(Legion::Settings).to receive(:[]).with(:extensions).and_return({ agentic: { affect: config } })
+      signal = { source_type: :human_direct, urgency_hint: 1.0, urgency_weights: { source: 0 } }
+      ambient = client.evaluate_valence(signal: signal)[:valence]
+      other = Legion::Extensions::Agentic::Affect::Emotion::Client.new
+      unknown = other.evaluate_valence(signal: signal, source_type: :unrecognized)[:valence]
+      expect(ambient[:urgency]).to be_within(0.0001).of(0.7)
+      expect(unknown[:urgency]).to be_within(0.0001).of(0.5)
+      expect(policy[:source_urgency]).to eq(ambient: 0.675)
+    end
+
+    it 'applies the configured deadline window in seconds' do
+      policy = { deadline_window_seconds: 120, urgency_weights: { deadline: 1, source: 0, hint: 0 } }
+      allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_return({ emotion: { valence: policy } })
+      now = Time.utc(2026, 1, 1)
+      allow(Time).to receive(:now).and_return(now)
+      result = client.evaluate_valence(signal: {}, deadline: now + 45)
+      expect(result[:valence][:urgency]).to be_within(0.0001).of(0.5)
+    end
+
+    it 'applies signal defaults, importance weights and domain saturation from a single snapshot' do
+      policy = { signal_defaults: { domain_weight: 0.65, novelty_score: 0.68 }, familiarity_saturation: 1,
+                 importance_weights: { domain: 1, impact: 0, irreversibility: 0, severity: 0 } }
+      expect(Legion::Extensions::Agentic::Affect).to receive(:settings).once.and_return({ emotion: { valence: policy } })
+      client.track_domain(domain: :ops)
+      value = client.evaluate_valence(signal: {}, domain: :ops)[:valence]
+      expect(value[:importance]).to be_within(0.0001).of(0.6)
+      expect(value[:novelty]).to be_within(0.0001).of(0.72)
+      expect(value[:familiarity]).to eq(1.0)
+    end
+
+    it 'uses configured defaults for false and nil signal values' do
+      policy = { signal_defaults: { novelty_score: 0.65 } }
+      allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_return({ emotion: { valence: policy } })
+      value = client.evaluate_valence(signal: { novelty_score: false, domain_weight: nil })[:valence]
+      expect(value[:novelty]).to be_within(0.0001).of(0.6)
+    end
+
+    it 'preserves an explicit zero over a configured signal default' do
+      policy = { signal_defaults: { novelty_score: 1.0 } }
+      allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_return({ emotion: { valence: policy } })
+      expect(client.evaluate_valence(signal: { novelty_score: 0 })[:valence][:novelty]).to eq(0.0)
+    end
+
+    it 'rejects unsafe inputs before recording domain familiarity or adapting the baseline' do
+      [{ deadline_window_seconds: 0 }, { familiarity_saturation: -1 }, { source_urgency: { human_direct: 1.1 } },
+       { unknown_source_urgency: Float::NAN }, { signal_defaults: { impact_scope: '0.3' } },
+       { urgency_weights: { source: 1 } }, { importance_weights: { domain: 0.8 } },
+       { source_urgency: { invented_identity: 1.0 } }, { urgency_weights: nil }].each do |policy|
+        allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_return({ emotion: { valence: policy } })
+        expect { client.evaluate_valence(signal: {}, domain: :ops) }.to raise_error(ArgumentError, /emotion.valence/)
+      end
+      expect(client.instance_variable_get(:@domain_counts)).to be_nil
+      expect(client.emotional_state[:baseline][:urgency][:count]).to be_zero
+    end
+
     it 'initializes and updates domain counts in runner-host usage' do
       expect(client.instance_variable_get(:@domain_counts)).to be_nil
       client.evaluate_valence(signal: {}, domain: :ops)

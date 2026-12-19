@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
 RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence do
-  describe 'SOURCE_URGENCY' do
+  describe 'partner absence source urgency' do
     it 'includes :partner_absence with urgency 0.2' do
-      expect(described_class::SOURCE_URGENCY[:partner_absence]).to eq(0.2)
+      expect(Legion::Extensions::Agentic::Affect.default_settings[:emotion][:valence][:source_urgency][:partner_absence]).to eq(0.2)
     end
   end
 

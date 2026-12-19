@@ -40,6 +40,47 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Helpers::InitiativeDrive, '.
     expect(assess(reports: [helped.freeze, missed.freeze].freeze)).to eq(assess(reports: [missed]))
   end
 
+  it 'reads signed signals from the native extension settings and keeps defaults for missing keys' do
+    policy = { success_signal: 0.5, failure_signal: -0.75 }.freeze
+    config = { initiative_drive: policy }.freeze
+    allow(Legion::Settings).to receive(:[]).and_call_original
+    allow(Legion::Settings).to receive(:[]).with(:extensions).and_return({ agentic: { affect: config } })
+    expect(assess(reports: [helped])).to include(prediction_error: 0.05, reason: :neutral)
+    expect(assess(reports: [missed])).to include(prediction_error: -0.075, reason: :negative_surprise, clarification_bonus: 0.025)
+    expect(assess).to include(clarification_bonus: 0.05)
+    expect(config).to eq(initiative_drive: { success_signal: 0.5, failure_signal: -0.75 })
+  end
+
+  it 'takes one snapshot per call and caps both sources of clarification without rounding up' do
+    limited = { initiative_drive: { max_clarification_bonus: 0.0123459 } }
+    disabled = { initiative_drive: { max_clarification_bonus: 0 } }
+    expect(Legion::Extensions::Agentic::Affect).to receive(:settings).exactly(3).times.and_return(limited, limited, disabled)
+    expect(assess).to include(clarification_bonus: 0.012345, reason: :early_imprint)
+    expect(assess(reports: [missed])).to include(clarification_bonus: 0.012345, reason: :negative_surprise)
+    expect(assess(reports: [missed])).to include(clarification_bonus: 0.0, reason: :neutral, reports: 1, prediction_error: -0.1)
+  end
+
+  it 'rejects reversed or non-finite signals and any cap outside the safe range' do
+    invalid = {
+      success_signal:          [-1, 0, 1.1, Float::NAN, nil, '1'],
+      failure_signal:          [-1.1, 0, 0.5, -Float::INFINITY, false, '-1'],
+      max_clarification_bonus: [-0.1, 0.05001, Float::INFINITY, Float::NAN, nil, '0.05']
+    }
+    invalid.each do |key, values|
+      values.each do |value|
+        allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_return({ initiative_drive: { key => value } })
+        expect { assess }.to raise_error(ArgumentError, /initiative_drive\.#{key}/)
+      end
+    end
+  end
+
+  it 'rejects malformed configuration even when a report is unusable' do
+    [false, { initiative_drive: false }].each do |config|
+      allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_return(config)
+      expect { assess(reports: nil) }.to raise_error(ArgumentError, /must be a hash/)
+    end
+  end
+
   it 'keeps the reward history ceiling when history is long' do
     limit = Legion::Extensions::Agentic::Affect::Reward::Helpers::Constants::MAX_REWARD_HISTORY
     rows = Array.new(limit + 1) { |i| helped.merge(id: format('%064x', i)) }
