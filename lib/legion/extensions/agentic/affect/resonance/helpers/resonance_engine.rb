@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging/helper'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,8 @@ module Legion
         module Resonance
           module Helpers
             class ResonanceEngine
+              include Legion::Logging::Helper
+
               attr_reader :vigilance
 
               def initialize(vigilance: Constants::DEFAULT_VIGILANCE)
@@ -43,7 +47,7 @@ module Legion
 
               def adjust_vigilance(amount:)
                 @vigilance = (@vigilance + amount).clamp(0.0, 1.0)
-                Legion::Logging.debug("[cognitive_resonance] vigilance adjusted to #{@vigilance.round(3)}") # rubocop:disable Legion/HelperMigration/DirectLogging
+                log.debug("[cognitive_resonance] vigilance adjusted to #{@vigilance.round(3)}")
                 @vigilance
               end
 
@@ -73,9 +77,8 @@ module Legion
               def resonate_with(match, normalized)
                 category = @categories[match[:id]]
                 category.update_prototype!(input: normalized)
-                # rubocop:disable-next Legion/HelperMigration/DirectLogging
-                Legion::Logging.debug("[cognitive_resonance] resonance with category #{match[:id][0..7]} " \
-                                      "quality=#{match[:quality].round(3)} vigilance=#{@vigilance.round(3)}")
+                log.debug("[cognitive_resonance] resonance with category #{match[:id][0..7]} " \
+                          "quality=#{match[:quality].round(3)} vigilance=#{@vigilance.round(3)}")
                 {
                   outcome:     :resonance,
                   category_id: match[:id],
@@ -89,9 +92,8 @@ module Legion
                 prune_if_full!
                 category = Category.new(prototype: normalized)
                 @categories[category.id] = category
-                # rubocop:disable-next Legion/HelperMigration/DirectLogging
-                Legion::Logging.debug("[cognitive_resonance] new category #{category.id[0..7]} " \
-                                      "total=#{@categories.size} vigilance=#{@vigilance.round(3)}")
+                log.debug("[cognitive_resonance] new category #{category.id[0..7]} " \
+                          "total=#{@categories.size} vigilance=#{@vigilance.round(3)}")
                 {
                   outcome:     :new_category,
                   category_id: category.id,
@@ -106,7 +108,7 @@ module Legion
 
                 oldest_id = @categories.min_by { |_, cat| cat.last_matched_at || Time.at(0) }.first
                 @categories.delete(oldest_id)
-                Legion::Logging.debug("[cognitive_resonance] pruned oldest category #{oldest_id[0..7]}") # rubocop:disable Legion/HelperMigration/DirectLogging
+                log.debug("[cognitive_resonance] pruned oldest category #{oldest_id[0..7]}")
               end
             end
           end

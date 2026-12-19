@@ -18,9 +18,10 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Client do
   end
 
   it 'tracks domain counts for familiarity' do
-    client.track_domain('work')
-    client.track_domain('work')
-    client.track_domain('personal')
+    client.track_domain(domain: 'work')
+    client.track_domain(domain: 'work')
+    client.track_domain(domain: 'personal')
+    expect(client.instance_variable_get(:@domain_counts)).to include('work' => 2, 'personal' => 1)
     # Domain tracking improves familiarity scoring
     result = client.evaluate_valence(signal: {}, domain: 'work')
     expect(result[:valence][:familiarity]).to be >= 0.0

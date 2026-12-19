@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+require 'legion/extensions/agentic/affect/emotion/helpers/valence'
+require 'legion/extensions/agentic/affect/emotion/helpers/baseline'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +11,9 @@ module Legion
         module Emotion
           module Runners
             module Valence
+              include Legion::Logging::Helper
+
+              # Standalone runner hosts do not load the optional LegionIO host.
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -18,7 +25,7 @@ module Legion
                 novelty_raw = compute_novelty(signal)
                 familiarity_raw = compute_familiarity(domain)
 
-                valence = Helpers::Valence.new_valence(
+                valence = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.new_valence(
                   urgency:     baseline.normalize(urgency_raw, :urgency),
                   importance:  baseline.normalize(importance_raw, :importance),
                   novelty:     baseline.normalize(novelty_raw, :novelty),
@@ -26,15 +33,15 @@ module Legion
                 )
 
                 # Update baselines with raw scores
-                Helpers::Valence::DIMENSIONS.each do |dim|
+                Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence::DIMENSIONS.each do |dim|
                   raw = { urgency: urgency_raw, importance: importance_raw,
                           novelty: novelty_raw, familiarity: familiarity_raw }[dim]
                   baseline.update(dim, raw)
                 end
-                record_domain_signal(domain)
+                record_domain_signal(domain: domain)
 
-                magnitude = Helpers::Valence.magnitude(valence)
-                dominant = Helpers::Valence.dominant_dimension(valence)
+                magnitude = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.magnitude(valence)
+                dominant = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.dominant_dimension(valence)
                 log.debug("[emotion] valence: source=#{source_type} magnitude=#{magnitude.round(2)} dominant=#{dominant} " \
                           "u=#{valence[:urgency].round(2)} i=#{valence[:importance].round(2)} " \
                           "n=#{valence[:novelty].round(2)} f=#{valence[:familiarity].round(2)}")
@@ -43,14 +50,14 @@ module Legion
                   valence:            valence,
                   magnitude:          magnitude,
                   dominant_dimension: dominant,
-                  arousal:            Helpers::Valence.compute_arousal([valence])
+                  arousal:            Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.compute_arousal([valence])
                 }
               end
 
               def aggregate_valences(valences:, **)
-                aggregated = Helpers::Valence.aggregate(valences)
-                arousal = Helpers::Valence.compute_arousal(valences)
-                dominant = Helpers::Valence.dominant_dimension(aggregated)
+                aggregated = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.aggregate(valences)
+                arousal = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.compute_arousal(valences)
+                dominant = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.dominant_dimension(aggregated)
 
                 log.debug("[emotion] aggregate: count=#{valences.size} arousal=#{arousal.round(2)} dominant=#{dominant}")
                 {
@@ -62,30 +69,30 @@ module Legion
               end
 
               def modulate_attention(base_salience:, valence:, **)
-                modulated = Helpers::Valence.modulate_salience(base_salience, valence)
+                modulated = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.modulate_salience(base_salience, valence)
                 boost = modulated - base_salience
                 log.debug("[emotion] attention modulation: base=#{base_salience.round(2)} modulated=#{modulated.round(2)} boost=#{boost.round(2)}")
                 { original: base_salience, modulated: modulated, boost: boost }
               end
 
               def compute_arousal(valences:, **)
-                arousal = Helpers::Valence.compute_arousal(valences)
+                arousal = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.compute_arousal(valences)
                 log.debug("[emotion] arousal=#{arousal.round(2)} from #{valences.size} valences")
                 { arousal: arousal }
               end
 
               def evaluate_partner_absence(consecutive_misses: 1, **)
-                importance = Helpers::Valence.absence_importance(consecutive_misses)
+                importance = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.absence_importance(consecutive_misses)
 
-                valence = Helpers::Valence.new_valence(
+                valence = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.new_valence(
                   urgency:     0.2,
                   importance:  importance,
                   novelty:     0.1,
                   familiarity: 0.8
                 )
 
-                magnitude = Helpers::Valence.magnitude(valence)
-                dominant = Helpers::Valence.dominant_dimension(valence)
+                magnitude = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.magnitude(valence)
+                dominant = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.dominant_dimension(valence)
 
                 log.debug("[emotion] partner_absence: misses=#{consecutive_misses} " \
                           "importance=#{importance.round(2)} magnitude=#{magnitude.round(2)}")
@@ -109,14 +116,14 @@ module Legion
               private
 
               def emotion_baseline
-                @emotion_baseline ||= Helpers::Baseline.new
+                @emotion_baseline ||= Legion::Extensions::Agentic::Affect::Emotion::Helpers::Baseline.new
               end
 
               def domain_counts
                 @domain_counts ||= Hash.new(0)
               end
 
-              def record_domain_signal(domain)
+              def record_domain_signal(domain:)
                 return unless domain
 
                 domain_counts[domain] += 1
@@ -127,10 +134,10 @@ module Legion
                 if deadline
                   remaining = [(deadline - Time.now.utc).to_f, 0.0].max
                   max_window = 86_400.0 # 24 hours
-                  deadline_urgency = Helpers::Valence.clamp(1.0 - (remaining / max_window))
+                  deadline_urgency = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.clamp(1.0 - (remaining / max_window))
                 end
 
-                source_urgency = Helpers::Valence::SOURCE_URGENCY.fetch(source_type, 0.1)
+                source_urgency = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence::SOURCE_URGENCY.fetch(source_type, 0.1)
 
                 pattern_urgency = signal.is_a?(Hash) ? (signal[:urgency_hint] || 0.0) : 0.0
 
@@ -153,7 +160,8 @@ module Legion
 
               def compute_familiarity(domain)
                 signal_count = domain_counts.fetch(domain, 0)
-                Helpers::Valence.clamp(signal_count.to_f / Helpers::Valence::FAMILIARITY_SATURATION)
+                saturation = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence::FAMILIARITY_SATURATION
+                Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.clamp(signal_count.to_f / saturation)
               end
             end
           end

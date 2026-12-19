@@ -17,6 +17,7 @@ require_relative 'affect/flow'
 require_relative 'affect/fatigue'
 require_relative 'affect/motivation'
 require_relative 'affect/reward'
+require 'legion/extensions/agentic/affect/initiative_drive'
 require_relative 'affect/resilience'
 require_relative 'affect/resonance'
 
@@ -26,21 +27,12 @@ module Legion
       module Affect
         extend Legion::Extensions::Core if Legion::Extensions.const_defined? :Core, false
 
-        def self.remote_invocable?
-          false
-        end
-
-        def self.mcp_tools?
-          false
-        end
-
-        def self.mcp_tools_deferred?
-          false
-        end
-
-        def self.transport_required?
-          false
-        end
+        def self.transport_required? = false
+        def self.skills_required? = false
+        def self.remote_invocable? = false
+        def self.mcp_tools? = false
+        def self.mcp_tools_deferred? = false
+        def self.sticky_tools? = false
       end
     end
   end

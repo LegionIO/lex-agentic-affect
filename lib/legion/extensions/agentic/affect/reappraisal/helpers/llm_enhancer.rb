@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
 module Legion
   module Extensions
     module Agentic
@@ -14,11 +15,14 @@ module Legion
                 Do not dismiss or minimize. Reframe with depth and insight.
               PROMPT
 
+              extend Legion::Logging::Helper
+
               module_function
 
               def available?
                 !!(defined?(Legion::LLM) && Legion::LLM.respond_to?(:started?) && Legion::LLM.started?)
-              rescue StandardError => _e
+              rescue StandardError => e
+                log.warn("[reappraisal:llm] available? check failed: #{e.class}: #{e.message}")
                 false
               end
 
@@ -33,7 +37,7 @@ module Legion
                 response = llm_ask(prompt)
                 parse_generate_reappraisal_response(response)
               rescue StandardError => e
-                Legion::Logging.warn("[cognitive_reappraisal:llm] generate_reappraisal failed: #{e.message}") # rubocop:disable Legion/HelperMigration/DirectLogging
+                log.warn("[cognitive_reappraisal:llm] generate_reappraisal failed: #{e.message}")
                 nil
               end
 
@@ -47,9 +51,14 @@ module Legion
                   content = response&.message&.dig(:content)
                   ::Struct.new(:content).new(content) if content
                 else
-                  chat = Legion::LLM.chat # rubocop:disable Legion/HelperMigration/DirectLlm
-                  chat.with_instructions(SYSTEM_PROMPT)
-                  chat.ask(prompt)
+                  response = Legion::LLM.chat( # rubocop:disable Legion/HelperMigration/DirectLlm
+                    message: [
+                      { role: 'system', content: SYSTEM_PROMPT },
+                      { role: 'user', content: prompt }
+                    ],
+                    caller:  { extension: 'lex-agentic-affect', mode: :reappraisal }
+                  )
+                  response.respond_to?(:content) ? response : response.ask(prompt)
                 end
               end
               private_class_method :llm_ask
@@ -58,7 +67,8 @@ module Legion
                 !!(defined?(Legion::LLM::Pipeline::GaiaCaller) &&
                    Legion::LLM.respond_to?(:pipeline_enabled?) &&
                    Legion::LLM.pipeline_enabled?)
-              rescue StandardError => _e
+              rescue StandardError => e
+                log.warn("[reappraisal:llm] pipeline_available? check failed: #{e.class}: #{e.message}")
                 false
               end
               private_class_method :pipeline_available?

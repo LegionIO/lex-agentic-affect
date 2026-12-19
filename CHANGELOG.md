@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.15] - 2026-12-18
+### Added
+- Replay confirmed human benefit in a fresh reward model. The novelty drive can favor clarification when an inference is uncertain or feedback changes direction.
+
+### Fixed
+- Preserve domain familiarity across observations and decay idle momentum toward rest. Pass the domain to `track_domain` as `domain:`.
+- Load emotion helpers when using the client or either runner without booting the LegionIO host.
+
 ## [0.1.14] - 2026-10-29
 ### Fixed
 - Decay emotional momentum toward rest instead of introducing synthetic valence and arousal during idle maintenance.

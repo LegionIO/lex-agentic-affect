@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'open3'
+require 'rbconfig'
 require 'legion/extensions/agentic/affect/emotion/client'
 
 RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Gut do
@@ -7,6 +9,19 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Gut do
   let(:valence_mod) { Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence }
 
   describe '#gut_instinct' do
+    it 'loads its baseline, valence and momentum when required without a client' do
+      output, status = Open3.capture2e(RbConfig.ruby, '-Ilib', '-e', <<~RUBY)
+        require 'legion/extensions/agentic/affect/emotion/runners/gut'
+        runner = Object.new.extend(Legion::Extensions::Agentic::Affect::Emotion::Runners::Gut)
+        value = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.new_valence(urgency: 0.5)
+        abort unless runner.gut_instinct(valences: [value])[:arousal].positive?
+        abort unless runner.decay_momentum[:decayed]
+        state = runner.emotional_state
+        abort unless state[:baseline].key?(:familiarity) && state[:momentum][:history_size] == 2
+      RUBY
+      expect(status).to be_success, output
+    end
+
     it 'returns neutral for empty valences' do
       result = client.gut_instinct(valences: [])
       expect(result[:signal]).to eq(:neutral)
@@ -63,16 +78,16 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Gut do
       expect(state[:valence_ema].values).to all(eq(0.0))
     end
 
-    it 'reduces a low-arousal signal toward rest rather than increasing it' do
-      valence = valence_mod.new_valence(urgency: 0.1, importance: 0.1, novelty: 0.1, familiarity: 0.1)
+    it 'reduces a low-arousal signal toward rest' do
+      valence = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.new_valence(
+        urgency: 0.1, importance: 0.1, novelty: 0.1, familiarity: 0.1
+      )
       client.gut_instinct(valences: [valence])
       before = client.emotional_state[:momentum]
-
       client.decay_momentum
-
       after = client.emotional_state[:momentum]
       expect(after[:arousal_ema]).to be < before[:arousal_ema]
-      valence_mod::DIMENSIONS.each do |dimension|
+      Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence::DIMENSIONS.each do |dimension|
         expect(after[:valence_ema][dimension]).to be < before[:valence_ema][dimension]
       end
     end

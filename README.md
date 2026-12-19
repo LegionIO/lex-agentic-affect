@@ -5,7 +5,7 @@ Domain consolidation gem for emotion, affect, and motivational processing. Bundl
 ## Overview
 
 **Gem**: `lex-agentic-affect`
-**Version**: 0.1.14
+**Version**: 0.1.15
 **Namespace**: `Legion::Extensions::Agentic::Affect`
 
 ## Sub-Modules
@@ -67,6 +67,14 @@ motivation.drive_status
 ```
 
 ## Notes
+
+`require 'legion/extensions/agentic/affect/initiative_drive'` loads the local
+initiative calculation alone. Self passes one topic's authenticated human
+benefit reports after checking their attribution. Reward computes a prediction
+error for each report. Motivation can give a clarification option up to 5%
+extra weight for an uncertain early inference or an unexpected rejection.
+Repeating the calculation neither accumulates rewards nor estimates how
+the person feels. The result has no effect on permissions.
 
 - `Affect::Motivation` reads an optional `:extinction` key from `tick_results` (from `lex-agentic-defense`) to update the survival drive. This dependency is guarded with `defined?()` and the gem works without it.
 - `Regulation::Actor::RegulateEmotion` calls `update_emotional_regulation` (skill decay), not `regulate_emotion` which requires a live emotion signal and cannot be safely called as a background tick.

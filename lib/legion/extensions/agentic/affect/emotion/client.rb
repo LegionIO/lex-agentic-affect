@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
 require 'legion/extensions/agentic/affect/emotion/helpers/valence'
 require 'legion/extensions/agentic/affect/emotion/helpers/baseline'
 require 'legion/extensions/agentic/affect/emotion/helpers/momentum'
@@ -12,16 +13,16 @@ module Legion
       module Affect
         module Emotion
           class Client
-            include Legion::Extensions::Helpers::Lex
-            include Runners::Valence
-            include Runners::Gut
+            include Legion::Logging::Helper
+            include Legion::Extensions::Agentic::Affect::Emotion::Runners::Valence
+            include Legion::Extensions::Agentic::Affect::Emotion::Runners::Gut
 
             def initialize(**)
-              @emotion_baseline = Helpers::Baseline.new
-              @emotion_momentum = Helpers::Momentum.new
+              @emotion_baseline = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Baseline.new
+              @emotion_momentum = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Momentum.new
             end
 
-            def track_domain(domain)
+            def track_domain(domain:, **)
               domain_counts[domain] += 1
             end
 

@@ -1,11 +1,23 @@
 # frozen_string_literal: true
 
+require 'open3'
+require 'rbconfig'
 require 'legion/extensions/agentic/affect/emotion/client'
 
 RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Valence do
   let(:client) { Legion::Extensions::Agentic::Affect::Emotion::Client.new }
 
   describe '#evaluate_valence' do
+    it 'loads the baseline when the runner is required independently of the client' do
+      output, status = Open3.capture2e(RbConfig.ruby, '-Ilib', '-e', <<~RUBY)
+        require 'legion/extensions/agentic/affect/emotion/runners/valence'
+        runner = Object.new.extend(Legion::Extensions::Agentic::Affect::Emotion::Runners::Valence)
+        result = runner.evaluate_valence(signal: {}, domain: 'fixture')
+        abort unless result[:arousal].is_a?(Float) && result[:valence].key?(:familiarity)
+      RUBY
+      expect(status).to be_success, output
+    end
+
     it 'returns a valence with 4 dimensions' do
       result = client.evaluate_valence(signal: { urgency_hint: 0.5 })
       expect(result[:valence].keys).to contain_exactly(:urgency, :importance, :novelty, :familiarity)
@@ -35,9 +47,7 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Valence do
 
     it 'initializes and updates domain counts in runner-host usage' do
       expect(client.instance_variable_get(:@domain_counts)).to be_nil
-
       client.evaluate_valence(signal: {}, domain: :ops)
-
       expect(client.instance_variable_get(:@domain_counts)[:ops]).to eq(1)
     end
   end

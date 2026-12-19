@@ -1,5 +1,10 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+require 'legion/extensions/agentic/affect/emotion/helpers/valence'
+require 'legion/extensions/agentic/affect/emotion/helpers/baseline'
+require 'legion/extensions/agentic/affect/emotion/helpers/momentum'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,15 +12,18 @@ module Legion
         module Emotion
           module Runners
             module Gut
+              include Legion::Logging::Helper
+
+              # Standalone runner hosts do not load the optional LegionIO host.
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def gut_instinct(valences:, memory_signals: [], confidence_threshold: 0.5, **)
                 return { signal: :neutral, confidence: 0.0, basis: :insufficient_data } if valences.empty?
 
-                arousal = Helpers::Valence.compute_arousal(valences)
-                aggregate = Helpers::Valence.aggregate(valences)
-                dominant = Helpers::Valence.dominant_dimension(aggregate)
+                arousal = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.compute_arousal(valences)
+                aggregate = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.aggregate(valences)
+                dominant = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.dominant_dimension(aggregate)
 
                 signal = determine_signal(aggregate, arousal)
                 confidence = compute_confidence(valences, memory_signals)
@@ -32,14 +40,13 @@ module Legion
                   reliable:   confidence >= confidence_threshold
                 }
 
-                # Update momentum if available
-                emotion_momentum.update(aggregate, arousal) if respond_to?(:emotion_momentum, true)
+                emotion_momentum.update(aggregate, arousal)
 
                 result
               end
 
               def decay_momentum(**)
-                neutral = Helpers::Valence.new_valence
+                neutral = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.new_valence
                 momentum = emotion_momentum
                 momentum.update(neutral, 0.0)
                 stability = momentum.stability
@@ -52,17 +59,18 @@ module Legion
               def emotional_state(**)
                 momentum = emotion_momentum
                 state = momentum.emotional_state
+                @emotion_baseline ||= Legion::Extensions::Agentic::Affect::Emotion::Helpers::Baseline.new
                 log.debug("[emotion] state query: stability=#{state[:stability]&.round(2)}")
                 {
                   momentum: state,
-                  baseline: emotion_baseline.dimensions
+                  baseline: @emotion_baseline.dimensions
                 }
               end
 
               private
 
               def emotion_momentum
-                @emotion_momentum ||= Helpers::Momentum.new
+                @emotion_momentum ||= Legion::Extensions::Agentic::Affect::Emotion::Helpers::Momentum.new
               end
 
               def determine_signal(aggregate, arousal)
@@ -84,12 +92,12 @@ module Legion
               def compute_confidence(valences, memory_signals)
                 return 0.0 if valences.empty? # rubocop:disable Legion/Extension/RunnerReturnHash
 
-                magnitudes = valences.map { |v| Helpers::Valence.magnitude(v) }
+                magnitudes = valences.map { |v| Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.magnitude(v) }
                 mean_mag = magnitudes.sum / magnitudes.size
                 variance = magnitudes.sum { |m| (m - mean_mag)**2 } / magnitudes.size
 
-                consensus = Helpers::Valence.clamp(1.0 - Math.sqrt(variance))
-                evidence = Helpers::Valence.clamp(memory_signals.size / 10.0)
+                consensus = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.clamp(1.0 - Math.sqrt(variance))
+                evidence = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.clamp(memory_signals.size / 10.0)
 
                 (consensus * 0.6) + (evidence * 0.4)
               end
