@@ -2,9 +2,12 @@
 
 ## [0.1.15] - 2026-12-18
 ### Added
-- Replay confirmed human benefit in a fresh reward model. The novelty drive can favor clarification when an inference is uncertain or feedback changes direction.
+- Add the stateless `Affect::Helpers::InitiativeDrive.call` helper. It replays a bounded history of confirmed human benefit and can favor clarification after an uncertain inference or unexpected rejection.
+- Configure the report window, optional LLM reappraisal and output token budget under `extensions.agentic.affect`.
 
 ### Fixed
+- Send reappraisal through the normal structured LLM helper as an identified service. Skip recursive advisory review and debate while retaining policy checks, audit and metering.
+- Report original operational exceptions through `handle_exception`. Keep supplied or mechanical appraisals when inference is unavailable or invalid and propagate programming errors.
 - Preserve domain familiarity across observations and decay idle momentum toward rest. Pass the domain to `track_domain` as `domain:`.
 - Load emotion helpers when using the client or either runner without booting the LegionIO host.
 

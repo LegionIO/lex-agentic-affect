@@ -1,5 +1,10 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/affect/reappraisal/helpers/constants'
+require 'legion/extensions/agentic/affect/reappraisal/helpers/emotional_event'
+require 'legion/extensions/agentic/affect/reappraisal/helpers/llm_enhancer'
+require 'legion/extensions/agentic/affect/reappraisal/helpers/reappraisal_engine'
+
 module Legion
   module Extensions
     module Agentic
@@ -28,12 +33,12 @@ module Legion
               end
 
               def reappraise_event(event_id:, strategy:, new_appraisal:, engine: nil, **)
-                unless Helpers::Constants.valid_strategy?(strategy)
-                  return { success: false, reason: :invalid_strategy, valid_strategies: Helpers::Constants::STRATEGIES }
+                unless Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::Constants.valid_strategy?(strategy)
+                  return { success: false, reason: :invalid_strategy, valid_strategies: Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::Constants::STRATEGIES }
                 end
 
                 eng = engine || reappraisal_engine
-                appraisal = llm_appraisal_for(eng.events[event_id], strategy) || new_appraisal
+                appraisal = llm_appraisal_for(event: eng.events[event_id], strategy: strategy) || new_appraisal
                 result = eng.reappraise(event_id: event_id, strategy: strategy, new_appraisal: appraisal)
 
                 if result[:success]
@@ -51,9 +56,9 @@ module Legion
                 event = eng.events[event_id]
                 return { success: false, reason: :event_not_found } unless event
 
-                strategy  = select_strategy_for(event)
-                appraisal = llm_appraisal_for(event, strategy) ||
-                            Helpers::ReappraisalEngine.mechanical_appraisal(strategy, event.current_valence)
+                strategy  = select_strategy_for(event: event)
+                appraisal = llm_appraisal_for(event: event, strategy: strategy) ||
+                            Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::ReappraisalEngine.mechanical_appraisal(strategy, event.current_valence)
                 result    = eng.reappraise(event_id: event_id, strategy: strategy, new_appraisal: appraisal)
 
                 if result[:success]
@@ -129,13 +134,13 @@ module Legion
               private
 
               def reappraisal_engine
-                @reappraisal_engine ||= Helpers::ReappraisalEngine.new
+                @reappraisal_engine ||= Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::ReappraisalEngine.new
               end
 
-              def llm_appraisal_for(event, strategy)
-                return nil unless event && Helpers::LlmEnhancer.available? # rubocop:disable Legion/Extension/RunnerReturnHash
+              def llm_appraisal_for(event:, strategy:, **)
+                return unless event
 
-                result = Helpers::LlmEnhancer.generate_reappraisal(
+                result = Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnhancer.generate_reappraisal(
                   event_content:     event.content,
                   initial_appraisal: event.appraisal,
                   strategy:          strategy,
@@ -145,7 +150,7 @@ module Legion
                 result&.fetch(:new_appraisal, nil)
               end
 
-              def select_strategy_for(event)
+              def select_strategy_for(event:, **)
                 if event.negative? && event.intense?
                   :distancing
                 elsif event.negative?

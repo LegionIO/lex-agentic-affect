@@ -1,160 +1,149 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/affect/reappraisal/helpers/llm_enhancer'
+
 RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnhancer do
   subject(:enhancer) { described_class }
 
-  describe '.available?' do
-    context 'when Legion::LLM is not defined' do
-      it 'returns false' do
-        expect(enhancer.available?).to be false
-      end
-    end
-
-    context 'when Legion::LLM is defined but not started' do
-      before do
-        stub_const('Legion::LLM', double(respond_to?: true, started?: false))
-      end
-
-      it 'returns false' do
-        expect(enhancer.available?).to be false
-      end
-    end
-
-    context 'when Legion::LLM is started' do
-      before do
-        stub_const('Legion::LLM', double(respond_to?: true, started?: true))
-      end
-
-      it 'returns true' do
-        expect(enhancer.available?).to be true
-      end
-    end
-
-    context 'when Legion::LLM raises an error' do
-      before do
-        stub_const('Legion::LLM', double)
-        allow(Legion::LLM).to receive(:respond_to?).and_raise(StandardError, 'boom')
-      end
-
-      it 'returns false' do
-        expect(enhancer.available?).to be false
-      end
-    end
+  let(:event) do
+    { event_content: 'production outage', initial_appraisal: 'catastrophic failure',
+      strategy: :benefit_finding, valence: -0.7, intensity: 0.5 }
   end
 
-  describe '.generate_reappraisal' do
-    let(:mock_response) do
-      content = "REAPPRAISAL: This outage is an opportunity to strengthen the system's resilience and learn " \
-                'from the failure patterns that emerged under load.'
-      double('response', content: content)
-    end
+  it 'supports a standalone installation without the optional plugin' do
+    hide_const('Legion::LLM')
+    expect(enhancer.available?).to be(false)
+    expect(enhancer.generate_reappraisal(**event)).to be_nil
+  end
+
+  context 'with the optional LLM helper loaded after Affect' do
+    let(:client) { double('structured output') }
+    let(:answer) { { valid: true, data: { new_appraisal: '  The incident exposed a missing recovery step.  ' } } }
 
     before do
-      stub_const('Legion::LLM', double)
-      chat = double('chat')
-      allow(Legion::LLM).to receive(:chat).and_return(chat)
-      allow(chat).to receive(:with_instructions)
-      allow(chat).to receive(:ask).and_return(mock_response)
-    end
-
-    it 'returns a hash with new_appraisal' do
-      result = enhancer.generate_reappraisal(
-        event_content:     'production outage',
-        initial_appraisal: 'catastrophic failure',
-        strategy:          :benefit_finding,
-        valence:           -0.7,
-        intensity:         0.5
-      )
-      expect(result).to be_a(Hash)
-      expect(result[:new_appraisal]).to be_a(String)
-      expect(result[:new_appraisal]).not_to be_empty
-    end
-
-    it 'strips leading/trailing whitespace from the reappraisal' do
-      result = enhancer.generate_reappraisal(
-        event_content:     'production outage',
-        initial_appraisal: 'catastrophic failure',
-        strategy:          :benefit_finding,
-        valence:           -0.7,
-        intensity:         0.5
-      )
-      expect(result[:new_appraisal]).to eq(result[:new_appraisal].strip)
-    end
-
-    context 'when LLM raises an error' do
-      before do
-        chat = double('chat')
-        allow(Legion::LLM).to receive(:chat).and_return(chat)
-        allow(chat).to receive(:with_instructions)
-        allow(chat).to receive(:ask).and_raise(StandardError, 'API error')
+      stub_const('Legion::LLM', Module.new)
+      stub_const('Legion::LLM::LLMError', Class.new(StandardError))
+      stub_const('Legion::LLM::Errors', Module.new)
+      %w[InvalidRequest InvalidRoutingContext CapabilityUnsupported].each do |type|
+        stub_const("Legion::LLM::Errors::#{type}", Class.new(Legion::LLM::LLMError))
       end
 
-      it 'returns nil' do
-        result = enhancer.generate_reappraisal(
-          event_content:     'test event',
-          initial_appraisal: 'bad',
-          strategy:          :reinterpretation,
-          valence:           -0.5,
-          intensity:         0.4
-        )
-        expect(result).to be_nil
-      end
-    end
-
-    context 'when response has no content' do
-      before do
-        chat = double('chat')
-        allow(Legion::LLM).to receive(:chat).and_return(chat)
-        allow(chat).to receive(:with_instructions)
-        allow(chat).to receive(:ask).and_return(double('response', content: nil))
-      end
-
-      it 'returns nil' do
-        result = enhancer.generate_reappraisal(
-          event_content:     'test',
-          initial_appraisal: 'test',
-          strategy:          :distancing,
-          valence:           -0.3,
-          intensity:         0.5
-        )
-        expect(result).to be_nil
-      end
-    end
-
-    context 'when response lacks REAPPRAISAL marker' do
-      before do
-        bad_response = double('response', content: 'Just some text without the format marker.')
-        chat = double('chat')
-        allow(Legion::LLM).to receive(:chat).and_return(chat)
-        allow(chat).to receive(:with_instructions)
-        allow(chat).to receive(:ask).and_return(bad_response)
-      end
-
-      it 'returns nil' do
-        result = enhancer.generate_reappraisal(
-          event_content:     'test',
-          initial_appraisal: 'test',
-          strategy:          :normalizing,
-          valence:           -0.4,
-          intensity:         0.3
-        )
-        expect(result).to be_nil
-      end
-    end
-
-    context 'with different strategies' do
-      %i[reinterpretation distancing benefit_finding normalizing perspective_taking temporal_distancing].each do |strategy|
-        it "works with strategy #{strategy}" do
-          result = enhancer.generate_reappraisal(
-            event_content:     'a difficult situation',
-            initial_appraisal: 'overwhelming',
-            strategy:          strategy,
-            valence:           -0.6,
-            intensity:         0.7
-          )
-          expect(result).to be_a(Hash)
-          expect(result[:new_appraisal]).to be_a(String)
+      # Mirror the host helper's public keyword contract without a host dependency.
+      endpoint = client
+      helper = Module.new do
+        define_method(:llm_structured) do |messages:, schema:, **opts|
+          endpoint.structured(messages: messages, schema: schema, **opts)
         end
+      end
+      stub_const('Legion::LLM::Helper', helper)
+      allow(Legion::LLM).to receive(:started?).and_return(true)
+      allow(Legion::LLM).to receive(:settings).and_return({ enabled: true })
+      allow(client).to receive(:structured).and_return(answer)
+    end
+
+    it 'sends one governed service request without recursive advisory, debate or a tool selection' do
+      versioned_client = "lex-agentic-affect/#{Legion::Extensions::Agentic::Affect::VERSION}"
+      expect(client).to receive(:structured).once do |messages:, system:, schema:, caller:, **options|
+        expect(messages.size).to eq(1)
+        expect(messages.first[:role]).to eq(:user)
+        expect(Legion::JSON.load(messages.first[:content])).to eq(event.merge(strategy: 'benefit_finding'))
+        expect(system).to eq(described_class::SYSTEM_PROMPT)
+        expect(system).not_to include(event[:event_content])
+        expect(schema).to eq(type: 'object', properties: { new_appraisal: { type: 'string' } },
+                             required: ['new_appraisal'], additionalProperties: false)
+        expect(caller).to eq(
+          extension: 'lex-agentic-affect', mode: :reappraisal, operation: :generate_reappraisal,
+          class: enhancer.name, client: versioned_client, user_agent: versioned_client,
+          requested_by: { identity: 'gaia:mind', type: :service, credential: :internal }
+        )
+        expect(options).to eq(tools: [], tool_choice: { mode: :none }, debate: false, max_tokens: 256)
+        answer
+      end
+      expect(enhancer.available?).to be(true)
+      result = enhancer.generate_reappraisal(**event, caller: { requested_by: { type: :human } }, debate: true)
+      expect(result).to eq(new_appraisal: 'The incident exposed a missing recovery step.')
+    end
+
+    it 'uses the extension token budget without mutating operator settings' do
+      config = { reappraisal: { max_tokens: 80 }.freeze }.freeze
+      allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_return(config)
+      expect(client).to receive(:structured).with(hash_including(max_tokens: 80)).and_return(answer)
+      enhancer.generate_reappraisal(**event)
+    end
+
+    it 'stays local if the plugin is stopped or either layer is disabled' do
+      expect(client).not_to receive(:structured)
+      allow(Legion::LLM).to receive(:started?).and_return(false)
+      expect(enhancer.generate_reappraisal(**event)).to be_nil
+      allow(Legion::LLM).to receive(:started?).and_return(true)
+      allow(Legion::LLM).to receive(:settings).and_return({ enabled: false })
+      expect(enhancer.generate_reappraisal(**event)).to be_nil
+      allow(Legion::LLM).to receive(:settings).and_return({ enabled: true })
+      allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_return({ reappraisal: { llm_enabled: false } })
+      expect(enhancer.generate_reappraisal(**event)).to be_nil
+    end
+
+    it 'rejects malformed configuration before dispatch' do
+      expect(client).not_to receive(:structured)
+      [{ llm_enabled: 'true' }, { max_tokens: 0 }, { max_tokens: 1.5 }].each do |options|
+        allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_return({ reappraisal: options })
+        expect { enhancer.generate_reappraisal(**event) }.to raise_error(ArgumentError, /reappraisal/)
+      end
+    end
+
+    it 'reports the original readiness exception once and keeps the mechanical fallback' do
+      error = IOError.new('status unavailable')
+      allow(Legion::LLM).to receive(:started?).and_raise(error)
+      expect(enhancer).to receive(:handle_exception).once.with(equal(error), level: :warn, operation: 'affect.reappraisal.available').and_call_original
+      expect(client).not_to receive(:structured)
+      expect(enhancer.generate_reappraisal(**event)).to be_nil
+    end
+
+    it 'reports original provider errors and timeouts without retrying via another API' do
+      [Legion::LLM::LLMError.new('no eligible lane'), Timeout::Error.new('timed out')].each do |error|
+        expect(client).to receive(:structured).once.and_raise(error)
+        expect(enhancer).to receive(:handle_exception).once.with(equal(error), level: :warn, operation: 'affect.reappraisal.generate').and_call_original
+        expect(enhancer.generate_reappraisal(**event)).to be_nil
+      end
+    end
+
+    it 'keeps a supplied appraisal after a provider failure' do
+      error = Legion::LLM::LLMError.new('provider offline')
+      allow(client).to receive(:structured).and_raise(error)
+      expect(enhancer).to receive(:handle_exception).once.with(equal(error), level: :warn, operation: 'affect.reappraisal.generate').and_call_original
+      engine = Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::ReappraisalEngine.new
+      runner = Legion::Extensions::Agentic::Affect::Reappraisal::Client.new(engine: engine)
+      registered = runner.register_event(content: event[:event_content], valence: event[:valence],
+                                         intensity: event[:intensity], appraisal: event[:initial_appraisal])
+      result = runner.reappraise_event(event_id: registered[:event_id], strategy: event[:strategy], new_appraisal: 'manual recovery')
+      expect(result[:success]).to be(true)
+      expect(engine.events[registered[:event_id]].appraisal).to eq('manual recovery')
+    end
+
+    it 'propagates programming and invalid-request errors' do
+      [ArgumentError, NoMethodError, Legion::LLM::Errors::InvalidRequest, Legion::LLM::Errors::InvalidRoutingContext,
+       Legion::LLM::Errors::CapabilityUnsupported].each do |type|
+        allow(client).to receive(:structured).and_raise(type)
+        expect { enhancer.generate_reappraisal(**event) }.to raise_error(type)
+      end
+    end
+
+    it 'rejects missing, invalid, malformed, blank and unexpected fields' do
+      [nil, 'text', { valid: false, data: { new_appraisal: 'untrusted' } }, { valid: true, data: nil },
+       { valid: true, data: { new_appraisal: '  ' } }, { valid: true, data: { new_appraisal: 1 } },
+       { valid: true, data: { new_appraisal: 'ok', unexpected: true } }].each do |output|
+        allow(client).to receive(:structured).and_return(output)
+        expect(enhancer.generate_reappraisal(**event)).to be_nil
+      end
+    end
+
+    Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::Constants::STRATEGIES.each do |strategy|
+      it "forwards the #{strategy} strategy" do
+        expect(client).to receive(:structured) do |messages:, **|
+          expect(Legion::JSON.load(messages.first[:content])[:strategy]).to eq(strategy.to_s)
+          answer
+        end
+        expect(enhancer.generate_reappraisal(**event, strategy: strategy)).to include(:new_appraisal)
       end
     end
   end
