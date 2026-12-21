@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
-require 'legion/logging/helper'
+require 'legion/logging'
+require 'legion/extensions/agentic/affect/resonance/helpers/constants'
+require 'legion/extensions/agentic/affect/resonance/helpers/category'
 
 module Legion
   module Extensions
@@ -13,12 +15,12 @@ module Legion
 
               attr_reader :vigilance
 
-              def initialize(vigilance: Constants::DEFAULT_VIGILANCE)
+              def initialize(vigilance: Legion::Extensions::Agentic::Affect::Resonance::Helpers::Constants::DEFAULT_VIGILANCE, **)
                 @vigilance  = vigilance.clamp(0.0, 1.0)
                 @categories = {}
               end
 
-              def present_input(input:)
+              def present_input(input:, **)
                 normalized = input.map { |v| v.to_f.clamp(0.0, 1.0) }
                 match      = best_match(normalized)
 
@@ -45,7 +47,7 @@ module Legion
                 best
               end
 
-              def adjust_vigilance(amount:)
+              def adjust_vigilance(amount:, **)
                 @vigilance = (@vigilance + amount).clamp(0.0, 1.0)
                 log.debug("[cognitive_resonance] vigilance adjusted to #{@vigilance.round(3)}")
                 @vigilance
@@ -56,7 +58,7 @@ module Legion
               end
 
               def resonance_report
-                vigilance_lbl = Constants.vigilance_label(@vigilance)
+                vigilance_lbl = Legion::Extensions::Agentic::Affect::Resonance::Helpers::Constants.vigilance_label(@vigilance)
                 {
                   category_count:  @categories.size,
                   vigilance:       @vigilance,
@@ -83,14 +85,14 @@ module Legion
                   outcome:     :resonance,
                   category_id: match[:id],
                   quality:     match[:quality],
-                  label:       Constants.match_label(match[:quality]),
+                  label:       Legion::Extensions::Agentic::Affect::Resonance::Helpers::Constants.match_label(match[:quality]),
                   created:     false
                 }
               end
 
               def create_category(normalized, prior_match: nil)
                 prune_if_full!
-                category = Category.new(prototype: normalized)
+                category = Legion::Extensions::Agentic::Affect::Resonance::Helpers::Category.new(prototype: normalized)
                 @categories[category.id] = category
                 log.debug("[cognitive_resonance] new category #{category.id[0..7]} " \
                           "total=#{@categories.size} vigilance=#{@vigilance.round(3)}")
@@ -104,7 +106,7 @@ module Legion
               end
 
               def prune_if_full!
-                return unless @categories.size >= Constants::MAX_CATEGORIES
+                return unless @categories.size >= Legion::Extensions::Agentic::Affect::Resonance::Helpers::Constants::MAX_CATEGORIES
 
                 oldest_id = @categories.min_by { |_, cat| cat.last_matched_at || Time.at(0) }.first
                 @categories.delete(oldest_id)

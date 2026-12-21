@@ -34,16 +34,16 @@ Domain consolidation gem for emotion, affect, and motivational processing. Bundl
 
 | Actor | Interval | What It Does |
 |-------|----------|--------------|
-| `Emotion::Actors::MomentumDecay` | Every 60s | Decays emotional momentum |
+| `Emotion::Actor::MomentumDecay` | Every 60s | Decays emotional momentum |
 | `Empathy::Actor::DecayModels` | Every 300s | Decays stale mental models in empathy store |
 | `Fatigue::Actor::UpdateFatigue` | Every 60s | Advances fatigue accumulation and recovery |
 | `Flow::Actor::UpdateFlow` | Every 30s | Updates flow state detection |
-| `Interoception::Actors::Decay` | interval | Decays interoceptive body state signals |
+| `Interoception::Actor::Decay` | Every 60s | Decays interoceptive body state signals |
 | `Mood::Actor::UpdateMood` | Every 60s | Updates mood baseline |
-| `Reappraisal::Actors::AutoRegulate` | Every 300s | Processes pending emotional events |
+| `Reappraisal::Actor::AutoRegulate` | Every 300s | Processes pending emotional events |
 | `Regulation::Actor::RegulateEmotion` | Every 60s | Runs skill decay maintenance (background only — not live regulation) |
 | `Resilience::Actor::UpdateResilience` | Every 120s | Updates resilience and recovery metrics |
-| `SomaticMarker::Actors::Decay` | interval | Decays somatic marker strength |
+| `SomaticMarker::Actor::Decay` | Every 30s | Decays somatic marker strength |
 
 ## Installation
 
@@ -52,6 +52,9 @@ gem 'lex-agentic-affect'
 ```
 
 ## Usage
+
+Emotion, Motivation, Reward, Reappraisal and Resonance clients work without a
+LegionIO daemon. Load the other clients and actors through the LegionIO host.
 
 ```ruby
 require 'legion/extensions/agentic/affect'
@@ -62,8 +65,8 @@ motivation.signal_drive(drive: :novelty, signal: 0.8)
 motivation.commit_to_goal(goal_id: 'explore_codebase', drives: [:novelty, :competence])
 
 # Check motivation state
-motivation.drive_status
-# => { drives: { novelty: { level: 0.8, satisfied: false }, ... }, mode: :motivated, overall: 0.65 }
+motivation.drive_status[:drives][:novelty]
+# => { level: 0.53, satisfied: false }
 ```
 
 ## Initiative and feedback
@@ -101,7 +104,9 @@ automatic local strategy. An I/O failure reading settings skips the model call
 and reports the original exception once through `handle_exception`. The next
 event reads settings again. Invalid settings and programming errors propagate.
 
-Configure these keys under `extensions.agentic.affect`.
+Configure these keys under `extensions.agentic.affect`. Affect registers its
+defaults with `legion-settings` when loaded. Partial profiles, reloads and
+thread-local overlays use the same defaults, including for standalone callers.
 
 | Key | Default | Effect |
 |---|---|---|
@@ -134,7 +139,8 @@ weights must sum to 1. Windows and saturation counts are positive integers.
 | `gut.confidence_threshold` | `0.5`, unless the caller passes a threshold |
 | `gut.thresholds` | `alarm_urgency` 0.7, `alarm_importance` 0.7, `heightened_arousal` 0.7, `explore_novelty` 0.7, `explore_familiarity` 0.3, `attend_importance` 0.6, `calm_arousal` 0.2 |
 
-The caller's source type selects the urgency score. The source map accepts
+The caller's source type selects the urgency score. `evaluate_partner_absence`
+also uses `valence.source_urgency.partner_absence`. The source map accepts
 only the listed keys and has no effect on caller identity or permissions.
 Keep `calm_arousal` below `heightened_arousal`. Signal classification still
 checks for an alarm first. A lower memory saturation makes each observation
@@ -142,7 +148,7 @@ contribute more evidence until the evidence score reaches 1.
 
 ## Notes
 
-- `Affect::Motivation` reads an optional `:extinction` key from `tick_results` (from `lex-agentic-defense`) to update the survival drive. This dependency is guarded with `defined?()` and the gem works without it.
+- `Affect::Motivation` reads the optional `:extinction` level from `tick_results` to update the survival drive.
 - `Regulation::Actor::RegulateEmotion` calls `update_emotional_regulation` (skill decay), not `regulate_emotion` which requires a live emotion signal and cannot be safely called as a background tick.
 
 ## Development

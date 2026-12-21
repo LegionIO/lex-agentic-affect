@@ -16,6 +16,14 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Valence do
       expect(result[:valence][:urgency]).to eq(0.2)
     end
 
+    it 'honors the current partner absence urgency, including zero' do
+      scoring = { source_urgency: { partner_absence: 0 } }
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { emotion: { valence: scoring } } } }) do
+        expect(client.evaluate_partner_absence[:valence][:urgency]).to eq(0)
+      end
+      expect(client.evaluate_partner_absence[:valence][:urgency]).to eq(0.2)
+    end
+
     it 'sets novelty to 0.1' do
       result = client.evaluate_partner_absence(consecutive_misses: 1)
       expect(result[:valence][:novelty]).to eq(0.1)

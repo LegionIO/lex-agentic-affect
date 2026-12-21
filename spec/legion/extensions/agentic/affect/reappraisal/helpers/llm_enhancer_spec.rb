@@ -66,9 +66,10 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnh
 
     it 'uses the extension token budget without mutating operator settings' do
       config = { reappraisal: { max_tokens: 80 }.freeze }.freeze
-      allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_return(config)
       expect(client).to receive(:structured).with(hash_including(max_tokens: 80)).and_return(answer)
-      enhancer.generate_reappraisal(**event)
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: config } }) do
+        enhancer.generate_reappraisal(**event)
+      end
     end
 
     it 'stays local if the plugin is stopped or either layer is disabled' do
@@ -79,15 +80,19 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnh
       allow(Legion::LLM).to receive(:settings).and_return({ enabled: false })
       expect(enhancer.generate_reappraisal(**event)).to be_nil
       allow(Legion::LLM).to receive(:settings).and_return({ enabled: true })
-      allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_return({ reappraisal: { llm_enabled: false } })
-      expect(enhancer.generate_reappraisal(**event)).to be_nil
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { reappraisal: { llm_enabled: false } } } }) do
+        expect(enhancer.available?(options: { llm_enabled: true })).to be(false)
+        expect(enhancer.generate_reappraisal(**event)).to be_nil
+      end
+      expect(enhancer.available?).to be(true)
     end
 
     it 'rejects malformed configuration before dispatch' do
       expect(client).not_to receive(:structured)
       [{ llm_enabled: 'true' }, { max_tokens: 0 }, { max_tokens: 1.5 }].each do |options|
-        allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_return({ reappraisal: options })
-        expect { enhancer.generate_reappraisal(**event) }.to raise_error(ArgumentError, /reappraisal/)
+        Legion::Settings.with_overlay(extensions: { agentic: { affect: { reappraisal: options } } }) do
+          expect { enhancer.generate_reappraisal(**event) }.to raise_error(ArgumentError, /reappraisal/)
+        end
       end
     end
 
@@ -102,7 +107,7 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnh
     it 'stays local on a settings timeout and retries the settings read on the next event' do
       error = Timeout::Error.new('configuration timed out')
       expect(Legion::Extensions::Agentic::Affect).to receive(:settings).once.ordered.and_raise(error)
-      expect(Legion::Extensions::Agentic::Affect).to receive(:settings).once.ordered.and_return({})
+      expect(Legion::Extensions::Agentic::Affect).to receive(:settings).once.ordered.and_call_original
       expect(enhancer).to receive(:handle_exception).once.with(equal(error), level: :warn, operation: 'affect.reappraisal.settings').and_call_original
       expect(client).to receive(:structured).once.and_return(answer)
       expect(enhancer.generate_reappraisal(**event)).to be_nil
@@ -129,9 +134,10 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnh
       expect(enhancer).not_to receive(:handle_exception)
       expect(client).not_to receive(:structured)
       [false, { reappraisal: nil }, { reappraisal: { llm_enabled: 'false' } }].each do |config|
-        allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_return(config)
-        expect { enhancer.available? }.to raise_error(ArgumentError)
-        expect { enhancer.generate_reappraisal(**event) }.to raise_error(ArgumentError)
+        Legion::Settings.with_overlay(extensions: { agentic: { affect: config } }) do
+          expect { enhancer.available? }.to raise_error(ArgumentError)
+          expect { enhancer.generate_reappraisal(**event) }.to raise_error(ArgumentError)
+        end
       end
       error = NoMethodError.new('bad settings accessor')
       allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_raise(error)

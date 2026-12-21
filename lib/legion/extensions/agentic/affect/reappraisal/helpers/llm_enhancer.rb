@@ -28,21 +28,22 @@ module Legion
 
               module_function
 
-              # The host may load the optional LLM plugin after Affect.
-              def available?(options: nil, **)
-                options = reappraisal_settings if options.nil?
-                return false unless options && options[:llm_enabled] == true
-                return false unless defined?(Legion::LLM::Helper) && Legion::LLM.respond_to?(:started?)
+              def available?(**)
+                affect = Legion::Extensions::Agentic::Affect.settings
+                raise ArgumentError, 'agentic.affect must be a hash' unless affect.is_a?(Hash)
 
-                Legion::LLM.started? && Legion::LLM.settings[:enabled] == true
+                inference_available?(options: affect[:reappraisal])
               rescue IOError, SystemCallError, Timeout::Error => e
-                handle_exception(e, level: :warn, operation: 'affect.reappraisal.available')
+                handle_exception(e, level: :warn, operation: 'affect.reappraisal.settings')
                 false
               end
 
               def generate_reappraisal(event_content:, initial_appraisal:, strategy:, valence:, intensity:, **)
-                options = reappraisal_settings
-                return unless options && available?(options: options)
+                affect = Legion::Extensions::Agentic::Affect.settings
+                raise ArgumentError, 'agentic.affect must be a hash' unless affect.is_a?(Hash)
+
+                options = affect[:reappraisal]
+                return unless inference_available?(options: options)
 
                 event = { event_content: event_content, initial_appraisal: initial_appraisal,
                           strategy: strategy, valence: valence, intensity: intensity }
@@ -51,24 +52,26 @@ module Legion
                 return if text.strip.empty?
 
                 { new_appraisal: text.strip }
+              rescue IOError, SystemCallError, Timeout::Error => e
+                handle_exception(e, level: :warn, operation: 'affect.reappraisal.settings')
+                nil
               end
 
-              def reappraisal_settings
-                defaults = Legion::Extensions::Agentic::Affect.default_settings
-                configured = Legion::Extensions::Agentic::Affect.settings
-                raise ArgumentError, 'agentic.affect must be a hash' unless configured.is_a?(Hash)
-
-                options = Legion::Settings::DeepMerge.merge_defaults(defaults: defaults, settings: configured)[:reappraisal]
+              def inference_available?(options:, **)
                 raise ArgumentError, 'reappraisal must be a hash' unless options.is_a?(Hash)
                 raise ArgumentError, 'reappraisal.llm_enabled must be boolean' unless [true, false].include?(options[:llm_enabled])
 
                 tokens = options[:max_tokens]
                 raise ArgumentError, 'reappraisal.max_tokens must be a positive integer' unless tokens.is_a?(Integer) && tokens.positive?
+                return false unless options[:llm_enabled]
 
-                options
+                # A standalone caller may have loaded the helper without the optional LLM runtime.
+                return false unless defined?(Legion::LLM::Helper) && Legion::LLM.respond_to?(:started?)
+
+                Legion::LLM.started? && Legion::LLM.settings[:enabled] == true
               rescue IOError, SystemCallError, Timeout::Error => e
-                handle_exception(e, level: :warn, operation: 'affect.reappraisal.settings')
-                nil
+                handle_exception(e, level: :warn, operation: 'affect.reappraisal.available')
+                false
               end
 
               def request(event:, max_tokens:, **)
@@ -99,7 +102,7 @@ module Legion
                   required: ['new_appraisal'], additionalProperties: false }
               end
 
-              private_class_method :reappraisal_settings, :request, :caller_metadata, :response_schema
+              private_class_method :inference_available?, :request, :caller_metadata, :response_schema
             end
           end
         end

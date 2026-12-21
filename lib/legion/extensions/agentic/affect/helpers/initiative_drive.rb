@@ -18,7 +18,11 @@ module Legion
             module_function
 
             def call(reports:, uncertainty:, inferred:, **)
-              options = drive_settings
+              affect = Legion::Extensions::Agentic::Affect.settings
+              raise ArgumentError, 'agentic.affect must be a hash' unless affect.is_a?(Hash)
+
+              options = affect[:initiative_drive]
+              validate!(options: options)
               reward = Legion::Extensions::Agentic::Affect::Reward::Helpers::RewardSignal.new
               valid_reports(reports: reports, limit: options[:report_limit]).each do |report|
                 reward.compute(social_approval: report[:success] ? options[:success_signal] : options[:failure_signal])
@@ -35,36 +39,30 @@ module Legion
                 reports: reward.tick_count, prediction_error: reward.last_rpe.round(6) }
             end
 
-            def drive_settings
-              defaults = Legion::Extensions::Agentic::Affect.default_settings
-              configured = Legion::Extensions::Agentic::Affect.settings
-              raise ArgumentError, 'agentic.affect must be a hash' unless configured.is_a?(Hash)
-
-              options = Legion::Settings::DeepMerge.merge_defaults(defaults: defaults, settings: configured)[:initiative_drive]
+            def validate!(options:, **)
               raise ArgumentError, 'initiative_drive must be a hash' unless options.is_a?(Hash)
 
-              bounds = defaults[:initiative_drive]
+              maximum = Legion::Extensions::Agentic::Affect::Reward::Helpers::Constants::MAX_REWARD_HISTORY
               limit = options[:report_limit]
-              unless limit.is_a?(Integer) && limit.between?(1, bounds[:report_limit])
-                raise ArgumentError, "initiative_drive.report_limit must be an integer between 1 and #{bounds[:report_limit]}"
+              unless limit.is_a?(Integer) && limit.between?(1, maximum)
+                raise ArgumentError, "initiative_drive.report_limit must be an integer between 1 and #{maximum}"
               end
 
               success = options[:success_signal]
-              unless finite_number?(value: success) && success.positive? && success <= bounds[:success_signal]
-                raise ArgumentError, "initiative_drive.success_signal must be positive and at most #{bounds[:success_signal]}"
+              unless finite_number?(value: success) && success.positive? && success <= 1
+                raise ArgumentError, 'initiative_drive.success_signal must be positive and at most 1'
               end
 
               failure = options[:failure_signal]
-              unless finite_number?(value: failure) && failure.negative? && failure >= bounds[:failure_signal]
-                raise ArgumentError, "initiative_drive.failure_signal must be negative and at least #{bounds[:failure_signal]}"
+              unless finite_number?(value: failure) && failure.negative? && failure >= -1
+                raise ArgumentError, 'initiative_drive.failure_signal must be negative and at least -1'
               end
 
               bonus = options[:max_clarification_bonus]
-              unless finite_number?(value: bonus) && bonus.between?(0, bounds[:max_clarification_bonus])
-                raise ArgumentError, "initiative_drive.max_clarification_bonus must be between 0 and #{bounds[:max_clarification_bonus]}"
-              end
+              cap = Legion::Extensions::Agentic::Affect::MAX_CLARIFICATION_BONUS
+              return if finite_number?(value: bonus) && bonus.between?(0, cap)
 
-              options
+              raise ArgumentError, "initiative_drive.max_clarification_bonus must be between 0 and #{cap}"
             end
 
             def finite_number?(value:, **)
@@ -95,7 +93,7 @@ module Legion
               [uncertainty.clamp(0.0, 1.0), :early_imprint]
             end
 
-            private_class_method :drive_settings, :finite_number?, :valid_reports, :clarification_need
+            private_class_method :validate!, :finite_number?, :valid_reports, :clarification_need
           end
         end
       end

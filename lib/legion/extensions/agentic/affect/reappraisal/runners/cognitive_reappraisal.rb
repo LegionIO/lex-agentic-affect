@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
 require 'legion/extensions/agentic/affect/reappraisal/helpers/constants'
 require 'legion/extensions/agentic/affect/reappraisal/helpers/emotional_event'
 require 'legion/extensions/agentic/affect/reappraisal/helpers/llm_enhancer'
@@ -12,6 +13,9 @@ module Legion
         module Reappraisal
           module Runners
             module CognitiveReappraisal
+              include Legion::Logging::Helper
+
+              # Standalone runners have no LegionIO host.
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 

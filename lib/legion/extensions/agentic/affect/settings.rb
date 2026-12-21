@@ -2,15 +2,16 @@
 
 require 'legion/settings'
 require 'legion/settings/helper'
-require 'legion/settings/deep_merge'
 require 'legion/extensions/agentic/affect/reward/helpers/constants'
 
 module Legion
   module Extensions
     module Agentic
       module Affect
-        # Helpers also run before host discovery registers the extension.
+        # Resolve the gem scope even when a nested runner is mixed into a GAIA host.
         extend Legion::Settings::Helper
+
+        MAX_CLARIFICATION_BONUS = 0.05
 
         def self.default_settings(**)
           {
@@ -43,7 +44,7 @@ module Legion
             # Deployments may reduce the signal strengths and bonus, never reverse or amplify them.
             initiative_drive: {
               report_limit: Legion::Extensions::Agentic::Affect::Reward::Helpers::Constants::MAX_REWARD_HISTORY,
-              success_signal: 1.0, failure_signal: -1.0, max_clarification_bonus: 0.05
+              success_signal: 1.0, failure_signal: -1.0, max_clarification_bonus: MAX_CLARIFICATION_BONUS
             },
             reappraisal:      { llm_enabled: true, max_tokens: 256 }
           }
@@ -52,3 +53,6 @@ module Legion
     end
   end
 end
+
+# Standalone clients and Self can load Affect before host discovery.
+Legion::Settings.get.load_module_settings(extensions: { agentic: { affect: Legion::Extensions::Agentic::Affect.default_settings } })

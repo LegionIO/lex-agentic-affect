@@ -56,22 +56,27 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Gut do
     it 'uses one settings snapshot per call and lets an explicit threshold win' do
       policy = { confidence_threshold: 0.7, memory_saturation: 4, confidence_weights: { consensus: 0.2, evidence: 0.8 } }
       config = { emotion: { gut: policy.freeze }.freeze }.freeze
-      expect(Legion::Extensions::Agentic::Affect).to receive(:settings).exactly(3).times.and_return(config)
-      valences = [valence_mod.new_valence(urgency: 0.5)]
-      result = client.gut_instinct(valences: valences, memory_signals: [1, 2])
-      expect(result[:confidence]).to be_within(0.0001).of(0.6)
-      expect(result[:reliable]).to be(false)
-      expect(client.gut_instinct(valences: valences, memory_signals: [1, 2], confidence_threshold: 0.5)[:reliable]).to be(true)
-      expect(client.gut_instinct(valences: valences, memory_signals: Array.new(20))[:confidence]).to eq(1.0)
+      expect(Legion::Extensions::Agentic::Affect).to receive(:settings).exactly(3).times.and_call_original
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: config } }) do
+        valences = [valence_mod.new_valence(urgency: 0.5)]
+        result = client.gut_instinct(valences: valences, memory_signals: [1, 2])
+        expect(result[:confidence]).to be_within(0.0001).of(0.6)
+        expect(result[:reliable]).to be(false)
+        expect(client.gut_instinct(valences: valences, memory_signals: [1, 2], confidence_threshold: 0.5)[:reliable]).to be(true)
+        expect(client.gut_instinct(valences: valences, memory_signals: Array.new(20))[:confidence]).to eq(1.0)
+      end
     end
 
     it 'applies partial signal thresholds on the next decision without changing branch priority' do
       valences = [valence_mod.new_valence(urgency: 0.65, importance: 0.68)]
       expect(client.gut_instinct(valences: valences)[:signal]).to eq(:attend)
       thresholds = { alarm_urgency: 0.6, alarm_importance: 0.65, heightened_arousal: 0.3 }
-      allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_return({ emotion: { gut: { thresholds: thresholds } } })
-      expect(client.gut_instinct(valences: valences)[:signal]).to eq(:alarm)
-      expect(client.gut_instinct(valences: [valence_mod.new_valence(novelty: 0.9)])[:signal]).to eq(:heightened)
+      config = { emotion: { gut: { thresholds: thresholds } } }
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: config } }) do
+        expect(client.gut_instinct(valences: valences)[:signal]).to eq(:alarm)
+        expect(client.gut_instinct(valences: [valence_mod.new_valence(novelty: 0.9)])[:signal]).to eq(:heightened)
+      end
+      expect(client.gut_instinct(valences: valences)[:signal]).to eq(:attend)
     end
 
     it 'rejects invalid weights, thresholds and divisors before momentum changes' do
@@ -79,9 +84,11 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Gut do
       [{ memory_saturation: 0 }, { memory_saturation: 1.5 }, { confidence_threshold: Float::NAN },
        { confidence_weights: { consensus: 1, evidence: 1 } }, { confidence_weights: { consensus: -0.1, evidence: 1.1 } },
        { thresholds: { calm_arousal: 0.9 } }, { thresholds: { explore_novelty: nil } }].each do |policy|
-        allow(Legion::Extensions::Agentic::Affect).to receive(:settings).and_return({ emotion: { gut: policy } })
-        expect { client.gut_instinct(valences: valences) }.to raise_error(ArgumentError, /emotion.gut/)
+        Legion::Settings.with_overlay(extensions: { agentic: { affect: { emotion: { gut: policy } } } }) do
+          expect { client.gut_instinct(valences: valences) }.to raise_error(ArgumentError, /emotion.gut/)
+        end
       end
+      expect { client.gut_instinct(valences: valences, confidence_threshold: false) }.to raise_error(ArgumentError, /emotion.gut/)
       expect(client.emotional_state[:momentum][:history_size]).to be_zero
     end
 

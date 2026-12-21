@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 require 'legion/logging'
-require 'legion/extensions/agentic/affect/helpers/emotion_settings'
+require 'legion/extensions/agentic/affect/settings'
+require 'legion/extensions/agentic/affect/emotion/helpers/validation'
 require 'legion/extensions/agentic/affect/emotion/helpers/valence'
 require 'legion/extensions/agentic/affect/emotion/helpers/baseline'
 
@@ -19,16 +20,20 @@ module Legion
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def evaluate_valence(signal:, source_type: :ambient, deadline: nil, domain: nil, **)
-                policy = Legion::Extensions::Agentic::Affect::Helpers::EmotionSettings.valence
+                affect = Legion::Extensions::Agentic::Affect.settings
+                raise ArgumentError, 'agentic.affect.emotion must be a hash' unless affect.is_a?(Hash) && affect[:emotion].is_a?(Hash)
+
+                scoring = affect[:emotion][:valence]
+                Legion::Extensions::Agentic::Affect::Emotion::Helpers::Validation.valence!(values: scoring)
                 baseline = emotion_baseline
-                inputs = policy[:signal_defaults]
+                inputs = scoring[:signal_defaults]
                 # Absent and false hints use the configured default. An explicit numeric zero is evidence.
                 inputs = inputs.to_h { |field, default| [field, signal[field] || default] } if signal.is_a?(Hash)
 
-                urgency_raw = compute_urgency(hint: inputs[:urgency_hint], source_type: source_type, deadline: deadline, policy: policy)
-                importance_raw = compute_importance(inputs: inputs, weights: policy[:importance_weights])
+                urgency_raw = compute_urgency(hint: inputs[:urgency_hint], source_type: source_type, deadline: deadline, scoring: scoring)
+                importance_raw = compute_importance(inputs: inputs, weights: scoring[:importance_weights])
                 novelty_raw = inputs[:novelty_score]
-                familiarity_raw = compute_familiarity(domain: domain, saturation: policy[:familiarity_saturation])
+                familiarity_raw = compute_familiarity(domain: domain, saturation: scoring[:familiarity_saturation])
 
                 valence = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.new_valence(
                   urgency:     baseline.normalize(urgency_raw, :urgency),
@@ -87,10 +92,15 @@ module Legion
               end
 
               def evaluate_partner_absence(consecutive_misses: 1, **)
+                affect = Legion::Extensions::Agentic::Affect.settings
+                raise ArgumentError, 'agentic.affect.emotion must be a hash' unless affect.is_a?(Hash) && affect[:emotion].is_a?(Hash)
+
+                scoring = affect[:emotion][:valence]
+                Legion::Extensions::Agentic::Affect::Emotion::Helpers::Validation.valence!(values: scoring)
                 importance = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.absence_importance(consecutive_misses)
 
                 valence = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.new_valence(
-                  urgency:     0.2,
+                  urgency:     scoring[:source_urgency][:partner_absence],
                   importance:  importance,
                   novelty:     0.1,
                   familiarity: 0.8
@@ -128,24 +138,24 @@ module Legion
                 @domain_counts ||= Hash.new(0)
               end
 
-              def record_domain_signal(domain:)
+              def record_domain_signal(domain:, **)
                 return unless domain
 
                 domain_counts[domain] += 1
               end
 
-              def compute_urgency(hint:, source_type:, deadline:, policy:, **)
+              def compute_urgency(hint:, source_type:, deadline:, scoring:, **)
                 deadline_urgency = 0.0
                 if deadline
                   remaining = [(deadline - Time.now.utc).to_f, 0.0].max
                   deadline_urgency = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.clamp(
-                    1.0 - (remaining / policy[:deadline_window_seconds])
+                    1.0 - (remaining / scoring[:deadline_window_seconds])
                   )
                 end
 
                 # Only the caller's source type selects a score. Signal fields cannot supply a source or weights.
-                source = policy[:source_urgency].fetch(source_type) { policy[:unknown_source_urgency] }
-                weights = policy[:urgency_weights]
+                source = scoring[:source_urgency].fetch(source_type) { scoring[:unknown_source_urgency] }
+                weights = scoring[:urgency_weights]
                 (deadline_urgency * weights[:deadline]) + (source * weights[:source]) + (hint * weights[:hint])
               end
 
