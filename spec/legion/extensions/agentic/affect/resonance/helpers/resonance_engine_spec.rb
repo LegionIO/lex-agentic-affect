@@ -5,7 +5,7 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Resonance::Helpers::Resonanc
 
   describe '#initialize' do
     it 'starts with default vigilance' do
-      expect(engine.vigilance).to eq(Legion::Extensions::Agentic::Affect::Resonance::Helpers::Constants::DEFAULT_VIGILANCE)
+      expect(engine.vigilance).to eq(Legion::Extensions::Agentic::Affect.default_settings[:resonance][:vigilance])
     end
 
     it 'starts with zero categories' do
@@ -25,6 +25,50 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Resonance::Helpers::Resonanc
 
   describe '#present_input' do
     let(:input) { [0.8, 0.6, 0.4] }
+
+    it 'tracks the live profile, keeping explicit and adjusted vigilance local to their engines' do
+      explicit = described_class.new(vigilance: 0.9)
+      adjusted = described_class.new
+      adjusted.adjust_vigilance(amount: 0.1)
+      engine.present_input(input: [1.0, 0.0])
+      profile = { resonance: { vigilance: 0.0, learning_rate: 1.0 } }
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: profile } }) do
+        expect(engine.vigilance).to eq(0)
+        expect(engine.present_input(input: [0, 1])[:outcome]).to eq(:resonance)
+        expect(engine.resonance_report[:categories].first[:prototype]).to eq([0, 1])
+        expect(explicit.vigilance).to eq(0.9)
+        expect(adjusted.vigilance).to be_within(0.0001).of(0.8)
+      end
+      expect(engine.vigilance).to eq(0.7)
+      expect(engine.present_input(input: [1, 0])[:outcome]).to eq(:new_category)
+    end
+
+    it 'trims existing categories when capacity falls and honors disabled retention' do
+      patterns = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+      patterns.each { |pattern| engine.present_input(input: pattern) }
+      recent = engine.present_input(input: patterns.last)
+      expect(engine.category_count).to eq(3)
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { resonance: { max_categories: 1 } } } }) do
+        expect(engine.present_input(input: patterns.last)[:category_id]).to eq(recent[:category_id])
+        expect(engine.category_count).to eq(1)
+        expect(engine.present_input(input: patterns.first)[:created]).to be(true)
+        expect(engine.category_count).to eq(1)
+      end
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { resonance: { max_categories: 0 } } } }) do
+        engine.present_input(input: patterns.first)
+        expect(engine.category_count).to eq(0)
+      end
+    end
+
+    it 'rejects malformed limits or rates before pruning or learning' do
+      engine.present_input(input: input)
+      [{ max_categories: -1 }, { max_categories: false }, { vigilance: Float::NAN }, { learning_rate: 1.1, max_categories: 0 }].each do |values|
+        Legion::Settings.with_overlay(extensions: { agentic: { affect: { resonance: values } } }) do
+          expect { engine.present_input(input: input) }.to raise_error(ArgumentError, /resonance/)
+        end
+      end
+      expect(engine.resonance_report[:categories]).to contain_exactly(hash_including(match_count: 0))
+    end
 
     it 'creates a new category for the first input' do
       result = engine.present_input(input: input)
@@ -175,10 +219,10 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Resonance::Helpers::Resonanc
     end
   end
 
-  describe 'MAX_CATEGORIES pruning' do
-    let(:max) { Legion::Extensions::Agentic::Affect::Resonance::Helpers::Constants::MAX_CATEGORIES }
+  describe 'max_categories pruning' do
+    let(:max) { Legion::Extensions::Agentic::Affect.default_settings[:resonance][:max_categories] }
 
-    it 'does not exceed MAX_CATEGORIES' do
+    it 'does not exceed max_categories' do
       high_engine = described_class.new(vigilance: 1.0)
       (max + 10).times do |i|
         high_engine.present_input(input: [i.to_f / (max + 10), 0.0])

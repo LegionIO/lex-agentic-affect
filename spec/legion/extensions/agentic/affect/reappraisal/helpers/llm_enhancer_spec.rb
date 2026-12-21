@@ -114,9 +114,11 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnh
       expect(enhancer.generate_reappraisal(**event)).to eq(new_appraisal: 'The incident exposed a missing recovery step.')
     end
 
-    it 'preserves manual and mechanical appraisals without dispatch if the settings file is unavailable' do
+    it 'preserves manual and mechanical appraisals without dispatch if the model setting is unavailable' do
       error = Errno::EACCES.new('test configuration')
-      expect(Legion::Extensions::Agentic::Affect).to receive(:settings).twice.and_raise(error)
+      options = Legion::Extensions::Agentic::Affect.settings[:reappraisal]
+      allow(options).to receive(:[]).and_call_original
+      expect(options).to receive(:[]).with(:llm_enabled).twice.and_raise(error)
       expect(enhancer).to receive(:handle_exception).twice.with(equal(error), level: :warn, operation: 'affect.reappraisal.settings').and_call_original
       expect(client).not_to receive(:structured)
       engine = Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::ReappraisalEngine.new

@@ -2,7 +2,7 @@
 
 require 'legion/logging'
 require 'legion/extensions/agentic/affect/settings'
-require 'legion/extensions/agentic/affect/emotion/helpers/validation'
+require 'legion/extensions/agentic/affect/helpers/validation'
 require 'legion/extensions/agentic/affect/emotion/helpers/valence'
 require 'legion/extensions/agentic/affect/emotion/helpers/baseline'
 
@@ -20,12 +20,18 @@ module Legion
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def evaluate_valence(signal:, source_type: :ambient, deadline: nil, domain: nil, **)
-                affect = Legion::Extensions::Agentic::Affect.settings
+                score_valence(signal: signal, source_type: source_type, deadline: deadline, domain: domain,
+                              affect: Legion::Extensions::Agentic::Affect.settings)
+              end
+
+              def score_valence(signal:, source_type:, affect:, deadline: nil, domain: nil, **)
                 raise ArgumentError, 'agentic.affect.emotion must be a hash' unless affect.is_a?(Hash) && affect[:emotion].is_a?(Hash)
 
                 scoring = affect[:emotion][:valence]
-                Legion::Extensions::Agentic::Affect::Emotion::Helpers::Validation.valence!(values: scoring)
-                baseline = emotion_baseline
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.valence!(values: scoring)
+                adaptation = affect[:emotion][:baseline]
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.baseline!(values: adaptation)
+                baseline = @emotion_baseline ||= Legion::Extensions::Agentic::Affect::Emotion::Helpers::Baseline.new(adaptation: adaptation)
                 inputs = scoring[:signal_defaults]
                 # Absent and false hints use the configured default. An explicit numeric zero is evidence.
                 inputs = inputs.to_h { |field, default| [field, signal[field] || default] } if signal.is_a?(Hash)
@@ -36,17 +42,17 @@ module Legion
                 familiarity_raw = compute_familiarity(domain: domain, saturation: scoring[:familiarity_saturation])
 
                 valence = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.new_valence(
-                  urgency:     baseline.normalize(urgency_raw, :urgency),
-                  importance:  baseline.normalize(importance_raw, :importance),
-                  novelty:     baseline.normalize(novelty_raw, :novelty),
-                  familiarity: baseline.normalize(familiarity_raw, :familiarity)
+                  urgency:     baseline.normalize(urgency_raw, :urgency, minimum_stddev: adaptation[:minimum_stddev]),
+                  importance:  baseline.normalize(importance_raw, :importance, minimum_stddev: adaptation[:minimum_stddev]),
+                  novelty:     baseline.normalize(novelty_raw, :novelty, minimum_stddev: adaptation[:minimum_stddev]),
+                  familiarity: baseline.normalize(familiarity_raw, :familiarity, minimum_stddev: adaptation[:minimum_stddev])
                 )
 
                 # Update baselines with raw scores
                 Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence::DIMENSIONS.each do |dim|
                   raw = { urgency: urgency_raw, importance: importance_raw,
                           novelty: novelty_raw, familiarity: familiarity_raw }[dim]
-                  baseline.update(dim, raw)
+                  baseline.update(dim, raw, alpha: adaptation[:alpha])
                 end
                 record_domain_signal(domain: domain)
 
@@ -63,6 +69,8 @@ module Legion
                   arousal:            Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.compute_arousal([valence])
                 }
               end
+
+              private :score_valence
 
               def aggregate_valences(valences:, **)
                 aggregated = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.aggregate(valences)
@@ -96,14 +104,15 @@ module Legion
                 raise ArgumentError, 'agentic.affect.emotion must be a hash' unless affect.is_a?(Hash) && affect[:emotion].is_a?(Hash)
 
                 scoring = affect[:emotion][:valence]
-                Legion::Extensions::Agentic::Affect::Emotion::Helpers::Validation.valence!(values: scoring)
-                importance = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.absence_importance(consecutive_misses)
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.valence!(values: scoring)
+                absence = affect[:emotion][:partner_absence]
+                importance = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.absence_importance(consecutive_misses, absence: absence)
 
                 valence = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.new_valence(
                   urgency:     scoring[:source_urgency][:partner_absence],
                   importance:  importance,
-                  novelty:     0.1,
-                  familiarity: 0.8
+                  novelty:     absence[:novelty],
+                  familiarity: absence[:familiarity]
                 )
 
                 magnitude = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.magnitude(valence)
@@ -116,11 +125,15 @@ module Legion
                   event: :partner_absence, consecutive_misses: consecutive_misses }
               end
 
-              def raise_urgency_for_knowledge_vulnerability(domains_at_risk:, severity: :warning, urgency_boost: 0.3, **)
-                boost = severity.to_sym == :critical ? [urgency_boost * 1.5, 1.0].min : urgency_boost.to_f
-                signal = { urgency_hint: boost, domain_weight: 0.6, impact_scope: 0.5,
-                           outcome_severity: boost, novelty_score: 0.3 }
-                result = evaluate_valence(signal: signal, source_type: :mesh_priority)
+              def raise_urgency_for_knowledge_vulnerability(domains_at_risk:, severity: :warning, urgency_boost: nil, **)
+                affect = Legion::Extensions::Agentic::Affect.settings
+                alert = affect[:emotion][:knowledge_vulnerability]
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.knowledge_vulnerability!(values: alert)
+                urgency_boost = alert[:urgency_boost] if urgency_boost.nil?
+                boost = severity.to_sym == :critical ? [urgency_boost * alert[:critical_multiplier], 1.0].min : urgency_boost.to_f
+                signal = { urgency_hint: boost, domain_weight: alert[:domain_weight], impact_scope: alert[:impact_scope],
+                           outcome_severity: boost, novelty_score: alert[:novelty_score] }
+                result = score_valence(signal: signal, source_type: :mesh_priority, affect: affect)
 
                 log.info("[emotion] knowledge_vulnerability urgency raised: domains=#{Array(domains_at_risk).join(',')} " \
                          "severity=#{severity} boost=#{boost.round(2)} urgency=#{result[:valence][:urgency].round(2)}")
@@ -129,10 +142,6 @@ module Legion
               end
 
               private
-
-              def emotion_baseline
-                @emotion_baseline ||= Legion::Extensions::Agentic::Affect::Emotion::Helpers::Baseline.new
-              end
 
               def domain_counts
                 @domain_counts ||= Hash.new(0)

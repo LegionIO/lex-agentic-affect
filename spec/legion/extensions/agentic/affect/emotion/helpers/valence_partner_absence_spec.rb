@@ -22,14 +22,14 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence do
       expect(high).to be > mid
     end
 
-    it 'caps at ABSENCE_MAX_IMPORTANCE' do
+    it 'caps at the default maximum importance' do
       result = described_class.absence_importance(10_000)
-      expect(result).to eq(described_class::ABSENCE_MAX_IMPORTANCE)
+      expect(result).to eq(0.7)
     end
 
     it 'returns base importance for zero misses' do
       result = described_class.absence_importance(0)
-      expect(result).to be_within(0.001).of(described_class::ABSENCE_BASE_IMPORTANCE)
+      expect(result).to be_within(0.001).of(0.4)
     end
   end
 end

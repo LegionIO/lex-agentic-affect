@@ -7,11 +7,6 @@ module Legion
         module Resonance
           module Helpers
             module Constants
-              DEFAULT_VIGILANCE    = 0.7
-              MAX_CATEGORIES       = 200
-              RESONANCE_THRESHOLD  = 0.6
-              DEFAULT_LEARNING_RATE = 0.2
-
               MATCH_LABELS = [
                 { range: (0.9..1.0), label: :perfect },
                 { range: (0.75..0.9), label: :strong },

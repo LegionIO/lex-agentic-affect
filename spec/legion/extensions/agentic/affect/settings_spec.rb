@@ -11,7 +11,7 @@ RSpec.describe Legion::Extensions::Agentic::Affect do
 
       Tempfile.create(['affect', '.json']) do |file|
         profile = { initiative_drive: { max_clarification_bonus: 0 }, reappraisal: { llm_enabled: false },
-                    emotion: { gut: { confidence_threshold: 0.9 } } }
+                    emotion: { gut: { confidence_threshold: 0.9 } }, resonance: { vigilance: 0, learning_rate: 0, max_categories: 1 } }
         File.write(file.path, Legion::JSON.dump({ extensions: { agentic: { affect: profile } } }))
         Legion::Settings.load(config_file: file.path)
         Legion::Settings.get.load_module_settings(extensions: { agentic: { sibling: { active: true } } })
@@ -21,7 +21,11 @@ RSpec.describe Legion::Extensions::Agentic::Affect do
         abort 'ignored zero' unless drive.call(reports: [], uncertainty: 1.0, inferred: true)[:clarification_bonus].zero?
         require 'legion/extensions/agentic/affect'
         affect = Legion::Extensions::Agentic::Affect
-        abort 'ignored false or lost token budget' unless affect.settings[:reappraisal] == { llm_enabled: false, max_tokens: 256 }
+        abort 'ignored false or lost token budget' unless affect.settings[:reappraisal] == affect.default_settings[:reappraisal].merge(llm_enabled: false)
+        engine = Legion::Extensions::Agentic::Affect::Resonance::Helpers::ResonanceEngine.new
+        engine.present_input(input: [1, 0])
+        abort 'ignored zero vigilance' unless engine.present_input(input: [0, 1])[:outcome] == :resonance
+        abort 'ignored zero learning rate' unless engine.resonance_report[:categories].first[:prototype] == [1.0, 0.0]
         abort 'missing client' unless Legion::Extensions::Agentic::Affect::Motivation::Client.new.signal_drive(drive: :novelty, signal: 0.8)[:success]
         client = Legion::Extensions::Agentic::Affect::Emotion::Client.new
         valences = [client.evaluate_partner_absence[:valence]]
@@ -31,7 +35,9 @@ RSpec.describe Legion::Extensions::Agentic::Affect do
         File.write(file.path, Legion::JSON.dump({ extensions: { agentic: { affect: updated } } }))
         Legion::Settings.reload!
         abort 'lost sibling' unless Legion::Settings[:extensions][:agentic][:sibling][:active]
-        abort 'stale settings' unless affect.settings[:reappraisal] == { llm_enabled: true, max_tokens: 80 }
+        abort 'stale settings' unless affect.settings[:reappraisal] == affect.default_settings[:reappraisal].merge(max_tokens: 80)
+        abort 'stale vigilance' unless engine.present_input(input: [0, 1])[:created]
+        abort 'stale capacity' unless engine.category_count == 2
         abort 'stale bonus' unless drive.call(reports: [], uncertainty: 1.0, inferred: true)[:clarification_bonus] == 0.01
         abort 'missing defaults' unless client.gut_instinct(valences: valences)[:reliable]
       end

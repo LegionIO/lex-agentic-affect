@@ -32,6 +32,11 @@ Domain consolidation gem for emotion, affect, and motivational processing. Bundl
 
 ## Actors
 
+The table lists default intervals. The host reads
+`extensions.agentic.affect.emotion.momentum.interval_seconds` and
+`extensions.agentic.affect.reappraisal.interval_seconds` when it starts the
+corresponding timers. Both accept positive whole seconds.
+
 | Actor | Interval | What It Does |
 |-------|----------|--------------|
 | `Emotion::Actor::MomentumDecay` | Every 60s | Decays emotional momentum |
@@ -98,11 +103,13 @@ skipping GAIA advisory review. Affect also disables debate for this request.
 The separate gut check can still examine routing statistics. The request asks
 the provider to select no tools. The host can still attach built-in definitions.
 
-If settings cannot be read, inference is unavailable, or a provider returns
-an unusable result, the runner keeps the supplied appraisal or uses the
-automatic local strategy. An I/O failure reading settings skips the model call
-and reports the original exception once through `handle_exception`. The next
-event reads settings again. Invalid settings and programming errors propagate.
+If model settings cannot be read, inference is unavailable, or a provider
+returns an unusable result, the runner keeps the supplied appraisal or uses
+the automatic local strategy. An I/O failure reading the model settings skips
+inference and reports the original exception once through `handle_exception`.
+The next event reads settings again. The local engine needs its own event
+limits and scoring settings to operate. Invalid values and programming errors
+propagate.
 
 Configure these keys under `extensions.agentic.affect`. Affect registers its
 defaults with `legion-settings` when loaded. Partial profiles, reloads and
@@ -116,6 +123,33 @@ thread-local overlays use the same defaults, including for standalone callers.
 | `initiative_drive.max_clarification_bonus` | `0.05` | Limit both sources of extra weight to a value from 0 to 0.05. The cap rounds down to six decimal places. |
 | `reappraisal.llm_enabled` | `true` | Set to `false` to keep reappraisal local. |
 | `reappraisal.max_tokens` | `256` | Set a positive integer output budget. |
+| `reappraisal.max_events`, `max_reappraisals` | `300`, `500` | Keep a positive event capacity. Set log capacity to zero to keep no log. |
+| `reappraisal.most_regulated_limit`, `report_limit` | `5`, `3` | Choose how many events the query and summary show. |
+| `reappraisal.negative_valence_threshold`, `high_intensity_threshold` | `-0.3`, `0.7` | Determine whether an event is negative or intense. |
+| `reappraisal.highly_negative_threshold` | `-0.6` | Select the local response for a strongly negative event. |
+| `reappraisal.difficulty_multiplier`, `intensity_reduction` | `0.5`, `0.5` | Scale the effect on intense events and the reduction in intensity. |
+| `reappraisal.strategy_effectiveness` | `reinterpretation` 0.25, `distancing` 0.15, `benefit_finding` 0.20, `normalizing` 0.12, `perspective_taking` 0.18, `temporal_distancing` 0.10 | Adjust the valence shift per strategy. |
+
+## Reward, motivation and resonance
+
+These sections also live under `extensions.agentic.affect`. The reward
+history limit controls stored observations. The distinct initiative report
+limit bounds how many human reports can influence a single decision. No
+profile can replay more than 200 reports or grant a bonus above 0.05.
+
+| Key | Default | Effect |
+|---|---|---|
+| `reward.source_weights` | `prediction_accuracy` 0.20, `curiosity_resolved` 0.15, `goal_achieved` 0.20, `social_approval` 0.10, `flow_state` 0.10, `error_avoidance` 0.10, `novelty_encounter` 0.10, `homeostatic_balance` 0.05 | Use nonnegative weights totaling at most 1. Set a weight to zero to silence a source. |
+| `reward.average_alpha`, `prediction_alpha`, `learning_threshold` | `0.15`, `0.1`, `0.05` | Control averaging, prediction and the minimum error for learning. |
+| `reward.history_limit`, `domain_history_limit`, `recent_limit` | `200`, `50`, `20` | Set global and per-domain retention and the number of recent rewards returned. Each allows zero. |
+| `reward.temporal_discount`, `momentum_window`, `trend_minimum`, `trend_threshold` | `0.95`, `10`, `5`, `0.05` | Set the discount factor, observation window, minimum sample count and change required for a trend. |
+| `reward.volatility_minimum` | `3` | Require this many samples before reporting volatility. |
+| `reward.error_cutoffs` | `large_positive` 0.3, `positive` 0.1, `neutral` −0.05, `negative` −0.3 | Select the first matching lower bound in descending order. Smaller errors are classified as `large_negative`. |
+| `reward.anhedonia_threshold`, `euphoria_threshold` | `-0.3`, `0.7` | Mark unusually low and high average rewards. |
+| `motivation.initial_level`, `drive_alpha`, `decay_rate`, `satisfaction_threshold` | `0.5`, `0.1`, `0.02`, `0.6` | Choose initial drive strength, adaptation, per-tick decay and satisfaction. |
+| `motivation.approach_threshold`, `avoidance_threshold`, `burnout_threshold`, `amotivation_threshold` | `0.6`, `0.3`, `0.15`, `0.2` | Keep the first three thresholds in descending order. The last checks every drive. |
+| `motivation.burnout_ticks`, `max_goals` | `10`, `50` | Set the number of low ticks before burnout and the number of tracked goals. Both must be positive. |
+| `resonance.vigilance`, `learning_rate`, `max_categories` | `0.7`, `0.2`, `200` | Set match sensitivity, prototype updates and retention. Explicit vigilance or manual adjustments take precedence. Zero capacity disables retention. |
 
 ## Emotion scoring
 
@@ -127,6 +161,11 @@ weights must sum to 1. Windows and saturation counts are positive integers.
 
 | Key | Default |
 |---|---|
+| `baseline` | `initial_mean` 0.5, `initial_stddev` 0.25, `minimum_stddev` 0.1 (positive), `alpha` 0.05 |
+| `momentum` | `alpha` 0.3, `history_limit` 100 (zero disables retention) |
+| `attention` | `weights` of 0.4 for urgency, 0.35 for importance and 0.25 for novelty, `multiplier` 0.3 |
+| `partner_absence` | `base_importance` 0.4, `importance_scale` 0.1, `max_importance` 0.7, `novelty` 0.1, `familiarity` 0.8 |
+| `knowledge_vulnerability` | `urgency_boost` 0.3, `critical_multiplier` 1.5, `domain_weight` 0.6, `impact_scope` 0.5, `novelty_score` 0.3 |
 | `valence.deadline_window_seconds` | `86400` |
 | `valence.familiarity_saturation` | `100` signals in one domain |
 | `valence.unknown_source_urgency` | `0.1` |

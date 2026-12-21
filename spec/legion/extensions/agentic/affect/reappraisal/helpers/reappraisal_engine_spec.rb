@@ -29,6 +29,33 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::Reappr
   end
 
   describe '#reappraise' do
+    it 'applies the active thresholds, strategy effectiveness and intensity controls to an existing event' do
+      event = engine.events[neg_event_id]
+      options = { negative_valence_threshold: -0.8, high_intensity_threshold: 0.2, difficulty_multiplier: 0.25,
+                  intensity_reduction: 0, strategy_effectiveness: { reinterpretation: 0.8 } }
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { reappraisal: options } } }) do
+        expect(event.negative?).to be(false)
+        expect(event.intense?).to be(true)
+        result = engine.reappraise(event_id: event.id, strategy: :reinterpretation, new_appraisal: 'adjusted')
+        expect(result).to include(current_valence: -0.5, current_intensity: 0.4)
+      end
+      expect(event.negative?).to be(true)
+      expect(event.intense?).to be(false)
+    end
+
+    it 'applies lower event, log and report limits without disabling local reappraisal' do
+      engine.auto_reappraise(event_id: neg_event_id)
+      profile = { max_events: 1, max_reappraisals: 0, most_regulated_limit: 0, report_limit: 0 }
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { reappraisal: profile } } }) do
+        expect(engine.auto_reappraise(event_id: pos_event_id)[:success]).to be(true)
+        expect(engine.events.keys).to eq([pos_event_id])
+        expect(engine.reappraisal_log).to be_empty
+        expect(engine.most_regulated).to be_empty
+        expect(engine.most_regulated(limit: 1).size).to eq(1)
+        expect(engine.reappraisal_report[:most_regulated]).to be_empty
+      end
+    end
+
     it 'returns success for valid inputs' do
       result = engine.reappraise(event_id: neg_event_id, strategy: :reinterpretation, new_appraisal: 'reframed')
       expect(result[:success]).to be true
@@ -72,6 +99,13 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::Reappr
   end
 
   describe '#auto_reappraise' do
+    it 'respects the configured cutoff for strongly negative mechanical responses' do
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { reappraisal: { highly_negative_threshold: -0.8 } } } }) do
+        expect(described_class.valence_bracket(-0.7)).to eq(:negative)
+      end
+      expect(described_class.valence_bracket(-0.7)).to eq(:highly_negative)
+    end
+
     it 'succeeds for a valid event' do
       result = engine.auto_reappraise(event_id: neg_event_id)
       expect(result[:success]).to be true

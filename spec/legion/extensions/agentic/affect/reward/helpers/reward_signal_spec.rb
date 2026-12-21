@@ -67,6 +67,39 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reward::Helpers::RewardSigna
   end
 
   describe '#compute' do
+    it 'reads live weights, adaptation and retention for each reward' do
+      3.times { signal.compute(social_approval: 1) }
+      prior = signal.predicted_reward
+      options = { source_weights: { social_approval: 0.04 }, average_alpha: 1, prediction_alpha: 0, learning_threshold: 1, history_limit: 1 }
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { reward: options } } }) do
+        result = signal.compute({ social_approval: -1 })
+        expect(result).to include(reward: -0.04, running_average: -0.04, learning_signal: false)
+        expect(signal.predicted_reward).to eq(prior)
+        expect(signal.history.size).to eq(1)
+      end
+      expect(signal.compute(social_approval: 1)[:reward]).to eq(0.1)
+      expect(signal.history.size).to eq(2)
+    end
+
+    it 'turns off retention independently of computing reward and prediction error' do
+      options = { history_limit: 0, domain_history_limit: 0 }
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { reward: options } } }) do
+        expect(signal.compute(social_approval: 1)).to include(reward: 0.1, rpe: 0.1)
+        signal.record_domain_reward(:test, 0.1)
+        expect(signal.domain_history).to be_empty
+        expect(signal.history).to be_empty
+      end
+    end
+
+    it 'rejects unknown sources, excessive total weight and invalid limits before advancing the model' do
+      [{ source_weights: { invented: 0.1 } }, { source_weights: { social_approval: 1 } }, { history_limit: -1 }, { prediction_alpha: false }].each do |opts|
+        Legion::Settings.with_overlay(extensions: { agentic: { affect: { reward: opts } } }) do
+          expect { signal.compute(positive_sources) }.to raise_error(ArgumentError, /reward/)
+        end
+      end
+      expect(signal.tick_count).to be_zero
+    end
+
     it 'returns reward result hash' do
       result = signal.compute(positive_sources)
       expect(result).to include(:reward, :rpe, :rpe_class, :running_average,
@@ -122,6 +155,16 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reward::Helpers::RewardSigna
   end
 
   describe 'RPE classification' do
+    it 'respects active error cutoffs and the minimum samples required for volatility' do
+      options = { error_cutoffs: { positive: 0.2 }, volatility_minimum: 2 }
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { reward: options } } }) do
+        expect(signal.compute(social_approval: 1)[:rpe_class]).to eq(:neutral)
+        signal.compute(social_approval: -1)
+        expect(signal.reward_volatility).to be_positive
+      end
+      expect(signal.reward_volatility).to eq(0.0)
+    end
+
     it 'classifies large positive RPE' do
       # First tick with neutral, then large positive
       signal.compute(neutral_sources)
@@ -142,8 +185,8 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reward::Helpers::RewardSigna
       expect(signal.domain_history[:networking].size).to eq(1)
     end
 
-    it 'caps domain history at MAX_DOMAIN_HISTORY' do
-      max = Legion::Extensions::Agentic::Affect::Reward::Helpers::Constants::MAX_DOMAIN_HISTORY
+    it 'caps domain history at domain_history_limit' do
+      max = Legion::Extensions::Agentic::Affect.default_settings[:reward][:domain_history_limit]
       (max + 5).times { signal.record_domain_reward(:test, 0.1) }
       expect(signal.domain_history[:test].size).to eq(max)
     end
@@ -287,8 +330,8 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reward::Helpers::RewardSigna
   end
 
   describe 'history cap' do
-    it 'caps at MAX_REWARD_HISTORY' do
-      max = Legion::Extensions::Agentic::Affect::Reward::Helpers::Constants::MAX_REWARD_HISTORY
+    it 'caps at history_limit' do
+      max = Legion::Extensions::Agentic::Affect.default_settings[:reward][:history_limit]
       (max + 10).times { signal.compute(positive_sources) }
       expect(signal.history.size).to eq(max)
     end

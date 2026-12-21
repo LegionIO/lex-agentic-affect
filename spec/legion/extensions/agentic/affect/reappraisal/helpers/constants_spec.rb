@@ -14,20 +14,22 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::Consta
     end
   end
 
-  describe 'STRATEGY_EFFECTIVENESS' do
+  let(:defaults) { Legion::Extensions::Agentic::Affect.default_settings[:reappraisal] }
+
+  describe 'strategy effectiveness' do
     it 'has an entry for every strategy' do
       described_class::STRATEGIES.each do |s|
-        expect(described_class::STRATEGY_EFFECTIVENESS).to have_key(s)
+        expect(defaults[:strategy_effectiveness]).to have_key(s)
       end
     end
 
     it 'rates reinterpretation highest' do
-      expect(described_class::STRATEGY_EFFECTIVENESS[:reinterpretation]).to be >
-                                                                            described_class::STRATEGY_EFFECTIVENESS[:temporal_distancing]
+      expect(defaults[:strategy_effectiveness][:reinterpretation]).to be >
+                                                                      defaults[:strategy_effectiveness][:temporal_distancing]
     end
 
     it 'all effectiveness values are between 0 and 1' do
-      described_class::STRATEGY_EFFECTIVENESS.each_value do |v|
+      defaults[:strategy_effectiveness].each_value do |v|
         expect(v).to be_between(0.0, 1.0)
       end
     end
@@ -87,16 +89,16 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::Consta
   end
 
   describe 'thresholds' do
-    it 'defines NEGATIVE_VALENCE_THRESHOLD' do
-      expect(described_class::NEGATIVE_VALENCE_THRESHOLD).to eq(-0.3)
+    it 'defines negative_valence_threshold' do
+      expect(defaults[:negative_valence_threshold]).to eq(-0.3)
     end
 
-    it 'defines HIGH_INTENSITY_THRESHOLD' do
-      expect(described_class::HIGH_INTENSITY_THRESHOLD).to eq(0.7)
+    it 'defines high_intensity_threshold' do
+      expect(defaults[:high_intensity_threshold]).to eq(0.7)
     end
 
-    it 'defines REAPPRAISAL_DIFFICULTY_MULTIPLIER' do
-      expect(described_class::REAPPRAISAL_DIFFICULTY_MULTIPLIER).to eq(0.5)
+    it 'defines difficulty_multiplier' do
+      expect(defaults[:difficulty_multiplier]).to eq(0.5)
     end
   end
 end

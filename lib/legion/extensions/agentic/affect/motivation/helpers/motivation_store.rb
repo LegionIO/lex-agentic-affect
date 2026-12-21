@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/affect/settings'
+require 'legion/extensions/agentic/affect/helpers/validation'
+require 'legion/extensions/agentic/affect/motivation/helpers/drive_state'
+
 module Legion
   module Extensions
     module Agentic
@@ -9,17 +13,20 @@ module Legion
             class MotivationStore
               attr_reader :drive_state, :goal_motivations
 
-              def initialize(drive_state: nil)
-                @drive_state      = drive_state || DriveState.new
+              def initialize(drive_state: nil, **)
+                @drive_state      = drive_state || Legion::Extensions::Agentic::Affect::Motivation::Helpers::DriveState.new
                 @goal_motivations = {}
                 @low_motivation_ticks = 0
               end
 
               def commit_goal(goal_id, drives)
-                valid_drives = Array(drives).select { |d| Constants::DRIVE_TYPES.include?(d) }
+                valid_drives = Array(drives).select { |d| Legion::Extensions::Agentic::Affect::Motivation::Helpers::Constants::DRIVE_TYPES.include?(d) }
                 return false if valid_drives.empty?
 
-                trim_goals
+                limit = Legion::Extensions::Agentic::Affect.settings[:motivation][:max_goals]
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.positive_integer!(value: limit, path: 'motivation.max_goals')
+                @goal_motivations.delete(goal_id)
+                @goal_motivations.shift while @goal_motivations.size >= limit
                 @goal_motivations[goal_id] = {
                   drives:       valid_drives,
                   energy:       goal_energy_for(valid_drives),
@@ -56,15 +63,19 @@ module Legion
               end
 
               def burnout_check
+                motivation = Legion::Extensions::Agentic::Affect.settings[:motivation]
+                threshold = motivation[:burnout_threshold]
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.fraction!(value: threshold, path: 'motivation.burnout_threshold')
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.positive_integer!(value: motivation[:burnout_ticks], path: 'motivation.burnout_ticks')
                 overall = @drive_state.overall_level
-                if overall < Constants::BURNOUT_THRESHOLD
+                if overall < threshold
                   @low_motivation_ticks += 1
                 else
                   @low_motivation_ticks = 0
                 end
 
                 {
-                  burnout:              @low_motivation_ticks >= 10,
+                  burnout:              @low_motivation_ticks >= motivation[:burnout_ticks],
                   low_motivation_ticks: @low_motivation_ticks,
                   overall_level:        overall.round(4)
                 }
@@ -89,13 +100,6 @@ module Legion
 
                 total = drives.sum { |d| @drive_state.drive_level(d) }
                 (total / drives.size.to_f).clamp(0.0, 1.0)
-              end
-
-              def trim_goals
-                return unless @goal_motivations.size >= Constants::MAX_GOALS
-
-                oldest_key = @goal_motivations.min_by { |_, v| v[:committed_at] }&.first
-                @goal_motivations.delete(oldest_key) if oldest_key
               end
             end
           end

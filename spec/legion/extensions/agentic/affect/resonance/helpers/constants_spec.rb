@@ -1,27 +1,9 @@
 # frozen_string_literal: true
 
 RSpec.describe Legion::Extensions::Agentic::Affect::Resonance::Helpers::Constants do
-  describe 'DEFAULT_VIGILANCE' do
-    it 'is 0.7' do
-      expect(described_class::DEFAULT_VIGILANCE).to eq(0.7)
-    end
-  end
-
-  describe 'MAX_CATEGORIES' do
-    it 'is 200' do
-      expect(described_class::MAX_CATEGORIES).to eq(200)
-    end
-  end
-
-  describe 'RESONANCE_THRESHOLD' do
-    it 'is 0.6' do
-      expect(described_class::RESONANCE_THRESHOLD).to eq(0.6)
-    end
-  end
-
-  describe 'DEFAULT_LEARNING_RATE' do
-    it 'is 0.2' do
-      expect(described_class::DEFAULT_LEARNING_RATE).to eq(0.2)
+  describe 'resonance defaults' do
+    it 'sets vigilance, category capacity and learning rate in the extension defaults' do
+      expect(Legion::Extensions::Agentic::Affect.default_settings[:resonance]).to eq(vigilance: 0.7, max_categories: 200, learning_rate: 0.2)
     end
   end
 

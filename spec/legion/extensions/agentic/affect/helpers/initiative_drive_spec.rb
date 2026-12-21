@@ -89,14 +89,37 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Helpers::InitiativeDrive, '.
     end
   end
 
-  it 'keeps the reward history ceiling when history is long' do
-    limit = Legion::Extensions::Agentic::Affect::Reward::Helpers::Constants::MAX_REWARD_HISTORY
+  it 'uses one set of reward and drive controls for the whole replay' do
+    profile = { reward: { history_limit: 0, prediction_alpha: 1, source_weights: { social_approval: 0.05 } }, motivation: { drive_alpha: 0.04 } }
+    expect(Legion::Extensions::Agentic::Affect).to receive(:settings).once.and_call_original
+    Legion::Settings.with_overlay(extensions: { agentic: { affect: profile } }) do
+      result = assess(reports: [helped, missed])
+      expect(result).to include(reports: 2, prediction_error: -0.1, clarification_bonus: 0.02, reason: :negative_surprise)
+    end
+  end
+
+  it 'can disable a reward source or drive adaptation without losing report attribution' do
+    [{ reward: { source_weights: { social_approval: 0 } } }, { reward: { learning_threshold: 0.8 } }, { motivation: { drive_alpha: 0 } }].each do |profile|
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: profile } }) do
+        expect(assess(reports: [missed])).to include(reports: 1, reason: :neutral, clarification_bonus: 0.0)
+      end
+    end
+    expect(assess(reports: [missed])[:reason]).to eq(:negative_surprise)
+  end
+
+  it 'keeps the hard replay and bonus ceilings even with aggressive learning and more retained history' do
+    limit = Legion::Extensions::Agentic::Affect::INITIATIVE_REPORT_CEILING
     rows = Array.new(limit + 1) { |i| helped.merge(id: format('%064x', i)) }
-    expect(assess(reports: rows)[:reports]).to eq(limit)
+    profile = { reward: { history_limit: 500 }, motivation: { drive_alpha: 1, initial_level: 0 } }
+    Legion::Settings.with_overlay(extensions: { agentic: { affect: profile } }) do
+      expect(assess(reports: rows)[:reports]).to eq(200)
+      expect(assess[:clarification_bonus]).to eq(0.05)
+      expect(assess(reports: [missed])[:clarification_bonus]).to eq(0.05)
+    end
   end
 
   it 'rejects invalid or oversized report limits' do
-    limit = Legion::Extensions::Agentic::Affect::Reward::Helpers::Constants::MAX_REWARD_HISTORY
+    limit = Legion::Extensions::Agentic::Affect::INITIATIVE_REPORT_CEILING
     [0, limit + 1, 1.5, '10'].each do |configured|
       Legion::Settings.with_overlay(extensions: { agentic: { affect: { initiative_drive: { report_limit: configured } } } }) do
         expect { assess }.to raise_error(ArgumentError, /initiative_drive.report_limit/)

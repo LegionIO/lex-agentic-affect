@@ -18,7 +18,6 @@ module Legion
             include Legion::Extensions::Agentic::Affect::Emotion::Runners::Gut
 
             def initialize(**)
-              @emotion_baseline = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Baseline.new
               @emotion_momentum = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Momentum.new
             end
 
@@ -28,7 +27,7 @@ module Legion
 
             private
 
-            attr_reader :emotion_baseline, :emotion_momentum
+            attr_reader :emotion_momentum
           end
         end
       end

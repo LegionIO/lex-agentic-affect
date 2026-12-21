@@ -56,10 +56,9 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Valence do
       expect(high[:valence][:importance]).to be > low[:valence][:importance]
     end
 
-    it 'caps importance at ABSENCE_MAX_IMPORTANCE' do
-      helpers = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence
+    it 'caps importance at the default maximum' do
       result = client.evaluate_partner_absence(consecutive_misses: 10_000)
-      expect(result[:valence][:importance]).to eq(helpers::ABSENCE_MAX_IMPORTANCE)
+      expect(result[:valence][:importance]).to eq(0.7)
     end
 
     it 'defaults to 1 consecutive miss' do

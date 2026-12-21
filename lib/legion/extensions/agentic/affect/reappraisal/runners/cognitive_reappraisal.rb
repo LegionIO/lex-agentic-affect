@@ -89,7 +89,7 @@ module Legion
                 { events: events.map(&:to_h), count: events.size }
               end
 
-              def most_regulated_events(limit: 5, engine: nil, **)
+              def most_regulated_events(limit: Legion::Extensions::Agentic::Affect.settings[:reappraisal][:most_regulated_limit], engine: nil, **)
                 eng    = engine || reappraisal_engine
                 events = eng.most_regulated(limit: limit)
                 log.debug("[cognitive_reappraisal] most regulated count=#{events.size}")

@@ -25,13 +25,13 @@ module Legion
               validate!(options: options)
               reward = Legion::Extensions::Agentic::Affect::Reward::Helpers::RewardSignal.new
               valid_reports(reports: reports, limit: options[:report_limit]).each do |report|
-                reward.compute(social_approval: report[:success] ? options[:success_signal] : options[:failure_signal])
+                reward.compute(social_approval: report[:success] ? options[:success_signal] : options[:failure_signal], scoring: affect[:reward])
               end
 
-              pressure, reason = clarification_need(reward: reward, uncertainty: uncertainty, inferred: inferred)
-              drives = Legion::Extensions::Agentic::Affect::Motivation::Helpers::DriveState.new
+              pressure, reason = clarification_need(reward: reward, uncertainty: uncertainty, inferred: inferred, scoring: affect[:reward])
+              drives = Legion::Extensions::Agentic::Affect::Motivation::Helpers::DriveState.new(motivation: affect[:motivation])
               baseline = drives.drive_level(:novelty)
-              drives.update_drive(:novelty, pressure) if pressure.positive?
+              drives.update_drive(:novelty, pressure, motivation: affect[:motivation]) if pressure.positive?
               # Preserve the six-decimal score contract without rounding a configured cap upward.
               ceiling = options[:max_clarification_bonus].to_f.floor(6)
               bonus = (drives.drive_level(:novelty) - baseline).round(6).clamp(0.0, ceiling)
@@ -42,7 +42,7 @@ module Legion
             def validate!(options:, **)
               raise ArgumentError, 'initiative_drive must be a hash' unless options.is_a?(Hash)
 
-              maximum = Legion::Extensions::Agentic::Affect::Reward::Helpers::Constants::MAX_REWARD_HISTORY
+              maximum = Legion::Extensions::Agentic::Affect::INITIATIVE_REPORT_CEILING
               limit = options[:report_limit]
               unless limit.is_a?(Integer) && limit.between?(1, maximum)
                 raise ArgumentError, "initiative_drive.report_limit must be an integer between 1 and #{maximum}"
@@ -59,7 +59,7 @@ module Legion
               end
 
               bonus = options[:max_clarification_bonus]
-              cap = Legion::Extensions::Agentic::Affect::MAX_CLARIFICATION_BONUS
+              cap = Legion::Extensions::Agentic::Affect::CLARIFICATION_BONUS_CEILING
               return if finite_number?(value: bonus) && bonus.between?(0, cap)
 
               raise ArgumentError, "initiative_drive.max_clarification_bonus must be between 0 and #{cap}"
@@ -80,12 +80,12 @@ module Legion
               valid.uniq { |row| row[:id] }
             end
 
-            def clarification_need(reward:, uncertainty:, inferred:, **)
+            def clarification_need(reward:, uncertainty:, inferred:, scoring:, **)
               # Prediction error can favor a question after unexpected negative
               # feedback even when the imprint period has ended.
-              if reward.last_rpe.negative? && reward.learning_signal?
-                sources = Legion::Extensions::Agentic::Affect::Reward::Helpers::Constants::REWARD_SOURCES
-                return [[-reward.last_rpe / sources[:social_approval][:weight], 1.0].min, :negative_surprise]
+              if reward.last_rpe.negative? && reward.learning_signal?(threshold: scoring[:learning_threshold])
+                weight = scoring[:source_weights][:social_approval]
+                return [[-reward.last_rpe.fdiv(weight), 1.0].min, :negative_surprise] if weight.positive?
               end
               return [0.0, :neutral] unless inferred == true && reward.tick_count.zero?
               return [0.0, :neutral] unless finite_number?(value: uncertainty)

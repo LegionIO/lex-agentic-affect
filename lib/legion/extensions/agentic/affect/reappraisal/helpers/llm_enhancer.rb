@@ -63,8 +63,11 @@ module Legion
 
                 tokens = options[:max_tokens]
                 raise ArgumentError, 'reappraisal.max_tokens must be a positive integer' unless tokens.is_a?(Integer) && tokens.positive?
-                return false unless options[:llm_enabled]
 
+                options[:llm_enabled] && provider_available?
+              end
+
+              def provider_available?(**)
                 # A standalone caller may have loaded the helper without the optional LLM runtime.
                 return false unless defined?(Legion::LLM::Helper) && Legion::LLM.respond_to?(:started?)
 
@@ -102,7 +105,7 @@ module Legion
                   required: ['new_appraisal'], additionalProperties: false }
               end
 
-              private_class_method :inference_available?, :request, :caller_metadata, :response_schema
+              private_class_method :inference_available?, :provider_available?, :request, :caller_metadata, :response_schema
             end
           end
         end

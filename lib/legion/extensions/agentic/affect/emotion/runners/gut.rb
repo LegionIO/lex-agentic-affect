@@ -2,7 +2,7 @@
 
 require 'legion/logging'
 require 'legion/extensions/agentic/affect/settings'
-require 'legion/extensions/agentic/affect/emotion/helpers/validation'
+require 'legion/extensions/agentic/affect/helpers/validation'
 require 'legion/extensions/agentic/affect/emotion/helpers/valence'
 require 'legion/extensions/agentic/affect/emotion/helpers/baseline'
 require 'legion/extensions/agentic/affect/emotion/helpers/momentum'
@@ -27,7 +27,7 @@ module Legion
                 raise ArgumentError, 'agentic.affect.emotion must be a hash' unless affect.is_a?(Hash) && affect[:emotion].is_a?(Hash)
 
                 gut = affect[:emotion][:gut]
-                Legion::Extensions::Agentic::Affect::Emotion::Helpers::Validation.gut!(values: gut, confidence_threshold: confidence_threshold)
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.gut!(values: gut, confidence_threshold: confidence_threshold)
                 confidence_threshold = gut[:confidence_threshold] if confidence_threshold.nil?
                 arousal = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.compute_arousal(valences)
                 aggregate = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.aggregate(valences)
@@ -50,7 +50,7 @@ module Legion
                   reliable:   reliable
                 }
 
-                emotion_momentum.update(aggregate, arousal)
+                emotion_momentum.update(aggregate, arousal, momentum: affect[:emotion][:momentum])
 
                 result
               end

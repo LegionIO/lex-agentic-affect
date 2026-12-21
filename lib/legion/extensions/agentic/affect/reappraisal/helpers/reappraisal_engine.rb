@@ -1,5 +1,10 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/affect/settings'
+require 'legion/extensions/agentic/affect/helpers/validation'
+require 'legion/extensions/agentic/affect/reappraisal/helpers/constants'
+require 'legion/extensions/agentic/affect/reappraisal/helpers/emotional_event'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,7 +12,7 @@ module Legion
         module Reappraisal
           module Helpers
             class ReappraisalEngine
-              include Constants
+              include Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::Constants
 
               MECHANICAL_REAPPRAISALS = {
                 reinterpretation:    {
@@ -54,28 +59,33 @@ module Legion
                 @reappraisal_log = []
               end
 
-              def register_event(content:, valence:, intensity:, appraisal:)
-                event = EmotionalEvent.new(
+              def register_event(content:, valence:, intensity:, appraisal:, **)
+                limit = Legion::Extensions::Agentic::Affect.settings[:reappraisal][:max_events]
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.positive_integer!(value: limit, path: 'reappraisal.max_events')
+                event = Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::EmotionalEvent.new(
                   content:   content,
                   valence:   valence,
                   intensity: intensity,
                   appraisal: appraisal
                 )
 
-                @events.shift while @events.size >= Constants::MAX_EVENTS
+                @events.shift while @events.size >= limit
                 @events[event.id] = event
                 event
               end
 
-              def reappraise(event_id:, strategy:, new_appraisal:)
+              def reappraise(event_id:, strategy:, new_appraisal:, **)
                 event = @events[event_id]
                 return { success: false, reason: :event_not_found } unless event
-                return { success: false, reason: :invalid_strategy } unless Constants.valid_strategy?(strategy)
+                return { success: false, reason: :invalid_strategy } unless valid_strategy?(strategy)
 
+                reappraisal = Legion::Extensions::Agentic::Affect.settings[:reappraisal]
+                limit = reappraisal[:max_reappraisals]
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.nonnegative_integer!(value: limit, path: 'reappraisal.max_reappraisals')
                 old_valence   = event.current_valence
                 old_intensity = event.current_intensity
 
-                change = event.reappraise!(strategy: strategy, new_appraisal: new_appraisal)
+                change = event.reappraise!(strategy: strategy, new_appraisal: new_appraisal, reappraisal: reappraisal)
 
                 log_entry = {
                   event_id:         event_id,
@@ -85,8 +95,8 @@ module Legion
                   applied_at:       Time.now.utc
                 }
 
-                @reappraisal_log.shift while @reappraisal_log.size >= Constants::MAX_REAPPRAISALS
                 @reappraisal_log << log_entry
+                @reappraisal_log.shift(@reappraisal_log.size - limit) if @reappraisal_log.size > limit
 
                 {
                   success:           true,
@@ -98,7 +108,7 @@ module Legion
                 }
               end
 
-              def auto_reappraise(event_id:)
+              def auto_reappraise(event_id:, **)
                 event = @events[event_id]
                 return { success: false, reason: :event_not_found } unless event
 
@@ -115,7 +125,8 @@ module Legion
                 @events.values.select(&:intense?)
               end
 
-              def most_regulated(limit: 5)
+              def most_regulated(limit: Legion::Extensions::Agentic::Affect.settings[:reappraisal][:most_regulated_limit], **)
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.nonnegative_integer!(value: limit, path: 'reappraisal.most_regulated_limit')
                 @events.values
                        .sort_by { |e| -e.regulation_amount }
                        .first(limit)
@@ -155,7 +166,7 @@ module Legion
                   average_regulation:         average_regulation,
                   overall_regulation_ability: overall_regulation_ability,
                   strategy_effectiveness:     strategy_effectiveness,
-                  most_regulated:             most_regulated(limit: 3).map(&:to_h)
+                  most_regulated:             most_regulated(limit: Legion::Extensions::Agentic::Affect.settings[:reappraisal][:report_limit]).map(&:to_h)
                 }
               end
 
@@ -170,7 +181,12 @@ module Legion
               end
 
               def self.valence_bracket(valence)
-                if valence < -0.6
+                threshold = Legion::Extensions::Agentic::Affect.settings[:reappraisal][:highly_negative_threshold]
+                unless threshold.is_a?(Numeric) && threshold.real? && threshold.between?(-1, 0)
+                  raise ArgumentError, 'reappraisal.highly_negative_threshold must be between -1 and 0'
+                end
+
+                if valence < threshold
                   :highly_negative
                 elsif valence < 0.0
                   :negative
