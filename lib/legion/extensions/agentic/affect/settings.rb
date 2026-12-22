@@ -18,6 +18,10 @@ module Legion
         def self.default_settings(**)
           {
             emotion:          emotion_defaults,
+            fatigue:          { interval_seconds: 60 },
+            flow:             { interval_seconds: 30 },
+            mood:             { interval_seconds: 60 },
+            resilience:       { interval_seconds: 120 },
             # Deployments may reduce the signal strengths and bonus, never reverse or amplify them.
             initiative_drive: {
               report_limit: INITIATIVE_REPORT_CEILING,

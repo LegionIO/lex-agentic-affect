@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/affect/helpers/validation'
+
 module Legion
   module Extensions
     module Agentic
@@ -11,13 +13,27 @@ module Legion
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def update_fatigue(tick_results: {}, **)
-                result = fatigue_store.update(tick_results: tick_results)
+                tick = Legion::Extensions::Agentic::Affect::Helpers::Validation.measured_tick(
+                  values: tick_results, fields: %i[cognitive_load emotional_arousal mode]
+                )
+                readings = tick.slice(:cognitive_load, :emotional_arousal).select do |_, value|
+                  Legion::Extensions::Agentic::Affect::Helpers::Validation.fraction?(value: value)
+                end
+                resting = tick[:mode] == :resting || !fatigue_store.model.recovery_mode.nil?
+                measured = resting || !readings.empty?
+                result = if measured
+                           fatigue_store.update(tick_results: readings.merge(mode: tick[:mode]))
+                         else
+                           fatigue_store.model.to_h
+                         end
                 recommendation = fatigue_store.recommend_action
 
                 log.debug("[fatigue] tick: energy=#{result[:energy]} level=#{result[:fatigue_level]} " \
                           "perf=#{result[:performance_factor]} rec=#{recommendation}")
 
                 {
+                  success:            true,
+                  status:             measured ? :completed : :skipped,
                   energy:             result[:energy],
                   fatigue_level:      result[:fatigue_level],
                   performance_factor: result[:performance_factor],
@@ -78,7 +94,7 @@ module Legion
               private
 
               def fatigue_store
-                @fatigue_store ||= Helpers::FatigueStore.new
+                @fatigue_store ||= Legion::Extensions::Agentic::Affect::Fatigue::Helpers::FatigueStore.new
               end
             end
           end

@@ -20,12 +20,13 @@ module Legion
                 @history = []
               end
 
-              def update(challenge_input:, skill_input:, modifiers: {})
+              def update(challenge_input:, skill_input:, modifiers: {}, **)
                 @challenge = ema(@challenge, challenge_input.clamp(0.0, 1.0), Constants::FLOW_ALPHA)
                 @skill = ema(@skill, skill_input.clamp(0.0, 1.0), Constants::FLOW_ALPHA)
 
                 @flow_state = classify_state
-                @flow_score = compute_flow_score(modifiers)
+                @flow_state = :disrupted if modifiers[:disrupted] && in_flow?
+                @flow_score = @flow_state == :disrupted ? 0.0 : compute_flow_score(modifiers)
 
                 if @flow_state == :flow
                   @consecutive_flow_ticks += 1

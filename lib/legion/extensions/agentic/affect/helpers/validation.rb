@@ -11,6 +11,31 @@ module Legion
           module Validation
             module_function
 
+            # An idle timer has no observations. When a caller supplies phase
+            # results, retain only complete measurements from that tick.
+            def measured_tick(values:, fields: [], **)
+              return {} unless completed?(values: values)
+
+              values.select { |key, phase| fields.include?(key) || completed?(values: phase) }
+            end
+
+            def completed?(values:, **)
+              return false unless values.is_a?(Hash) && values[:success] != false && values[:meaningful] != false
+              return false if values[:deferred] || values[:skipped] || values[:skip]
+              return false if values[:error] && !(values[:error].is_a?(Hash) && values[:error].key?(:critical))
+
+              !values.key?(:status) || %w[completed task.completed success ok].include?(values[:status].to_s)
+            end
+            private_class_method :completed?
+
+            def measured?(value:, **)
+              value.is_a?(Numeric) && value.real? && value.finite? && !value.negative?
+            end
+
+            def fraction?(value:, **)
+              measured?(value: value) && value <= 1
+            end
+
             def valence!(values:, **)
               raise ArgumentError, 'emotion.valence must be a hash' unless values.is_a?(Hash)
 
@@ -101,7 +126,7 @@ module Legion
             end
 
             def fraction!(value:, path:, **)
-              return if value.is_a?(Numeric) && value.real? && value.finite? && value.between?(0, 1)
+              return if fraction?(value: value)
 
               raise ArgumentError, "#{path} must be a finite number between 0 and 1"
             end

@@ -4,6 +4,8 @@
 ### Fixed
 - Measure domain familiarity from prior observations and the configured saturation count. The optional `domain_count:` input scores a caller's scoped history without reading or updating a shared baseline.
 - Require independent supporting outcomes before reporting reliable gut confidence. Count repeated event IDs once, discard conflicting copies and reduce confidence for contrary outcomes. Existing calls still receive their descriptive signal and arousal.
+- Skip empty or failed measurements so idle timers cannot cause fatigue, fabricate flow or change mood and resilience. Preserve active rest and recovery. Record interruptions before counting flow and use fractional utilization for integer timing samples.
+- Dispatch Fatigue, Flow, Mood and Resilience updates through the normal runner with no task generation or relationship checks. Keep the existing intervals configurable under the respective `interval_seconds` settings.
 
 ### Added
 - Configure `extensions.agentic.affect.emotion.gut.min_support` to require at least two distinct supporting events. The runner reports support and contradiction counts without exposing the identifiers.

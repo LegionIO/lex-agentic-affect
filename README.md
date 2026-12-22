@@ -32,23 +32,29 @@ Domain consolidation gem for emotion, affect, and motivational processing. Bundl
 
 ## Actors
 
-The table lists default intervals. The host reads
-`extensions.agentic.affect.emotion.momentum.interval_seconds` and
-`extensions.agentic.affect.reappraisal.interval_seconds` when it starts the
-corresponding timers. Both accept positive whole seconds.
+The table lists default intervals. Under `extensions.agentic.affect`, configure
+`interval_seconds` for `emotion.momentum`, `reappraisal`, `fatigue`, `flow`,
+`mood` and `resilience`. The host reads positive whole seconds at timer startup.
 
 | Actor | Interval | What It Does |
 |-------|----------|--------------|
 | `Emotion::Actor::MomentumDecay` | Every 60s | Decays emotional momentum |
 | `Empathy::Actor::DecayModels` | Every 300s | Decays stale mental models in empathy store |
-| `Fatigue::Actor::UpdateFatigue` | Every 60s | Advances fatigue accumulation and recovery |
-| `Flow::Actor::UpdateFlow` | Every 30s | Updates flow state detection |
+| `Fatigue::Actor::UpdateFatigue` | Every 60s | Applies measured load or continues explicit rest |
+| `Flow::Actor::UpdateFlow` | Every 30s | Evaluates measured work or a reported interruption |
 | `Interoception::Actor::Decay` | Every 60s | Decays interoceptive body state signals |
-| `Mood::Actor::UpdateMood` | Every 60s | Updates mood baseline |
+| `Mood::Actor::UpdateMood` | Every 60s | Updates mood from valid timing or emotional measurements |
 | `Reappraisal::Actor::AutoRegulate` | Every 300s | Processes pending emotional events |
 | `Regulation::Actor::RegulateEmotion` | Every 60s | Runs skill decay maintenance (background only — not live regulation) |
 | `Resilience::Actor::UpdateResilience` | Every 120s | Updates resilience and recovery metrics |
 | `SomaticMarker::Actor::Decay` | Every 30s | Decays somatic marker strength |
+
+Fatigue, Flow, Mood and Resilience run through the native LegionIO runner
+without task generation or relationship checks. Callers supply measurements
+in `tick_results:`. A scheduled call with no measurements returns the current
+state with `status: :skipped` and leaves history alone. Explicit rest and
+recovery from an active adversity continue on the timer. The host can report
+the runner invocation as completed even when the measurement was skipped.
 
 ## Installation
 

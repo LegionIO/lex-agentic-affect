@@ -84,6 +84,24 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Flow::Runners::Flow do
         expect(result[:state]).to be_a(Symbol)
         expect(result[:score]).to be_a(Float)
       end
+
+      it 'never synthesizes flow from idle timers, incomplete metrics or failed phases' do
+        30.times { client.update_flow }
+        [{ prediction_engine: false }, { prediction_engine: {} }, { prediction_engine: { status: :failed, rolling_accuracy: 0.5 } },
+         { memory_retrieval: { error: { code: :unavailable }, avg_strength: 0.6 } },
+         { habit: { meaningful: false, automation_level: 0.6 } }, { action_selection: { complexity: Float::NAN } }].each do |tick|
+          expect(client.update_flow(tick_results: tick)).to include(status: :skipped, in_flow: false, score: 0.0)
+        end
+        expect(client.flow_history[:total]).to eq(0)
+        expect(client.flow_effects[:effects][:performance_boost]).to eq(1.0)
+      end
+
+      it 'records a real interruption without first claiming a successful flow tick' do
+        result = client.update_flow(tick_results: tick_results.merge(trust: { violation: true }))
+        expect(result).to include(status: :completed, state: :disrupted, score: 0.0, in_flow: false)
+        expect(client.flow_history[:history].last).to include(state: :disrupted, flow_score: 0.0)
+        expect(client.flow_stats[:total_flow_ticks]).to eq(0)
+      end
     end
   end
 
@@ -119,14 +137,14 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Flow::Runners::Flow do
     end
 
     it 'returns history after updates' do
-      5.times { client.update_flow(tick_results: {}) }
+      5.times { client.update_flow(tick_results: { prediction_engine: { rolling_accuracy: 0.5 } }) }
       result = client.flow_history
       expect(result[:history].size).to eq(5)
       expect(result[:total]).to eq(5)
     end
 
     it 'respects limit parameter' do
-      10.times { client.update_flow(tick_results: {}) }
+      10.times { client.update_flow(tick_results: { prediction_engine: { rolling_accuracy: 0.5 } }) }
       result = client.flow_history(limit: 3)
       expect(result[:history].size).to eq(3)
       expect(result[:total]).to eq(10)

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/affect/helpers/validation'
+
 module Legion
   module Extensions
     module Agentic
@@ -11,15 +13,20 @@ module Legion
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def update_resilience(tick_results: {}, **)
-                detect_adversities(tick_results)
+                tick = Legion::Extensions::Agentic::Affect::Helpers::Validation.measured_tick(values: tick_results)
+                measured = measured_resilience?(tick_results: tick)
+                detect_adversities(tick) if measured
+                active = adversity_tracker.active_adversities.any?
                 recovery = adversity_tracker.tick_recovery
-                resilience_model.update_from_tracker(adversity_tracker)
+                resilience_model.update_from_tracker(adversity_tracker) if measured || active
 
                 log.debug("[resilience] active=#{recovery[:active_count]} " \
                           "resolved=#{recovery[:resolved_count]} " \
                           "composite=#{resilience_model.composite_score.round(3)}")
 
                 {
+                  success:            true,
+                  status:             measured || active ? :completed : :skipped,
                   active_adversities: recovery[:active_count],
                   resolved_this_tick: recovery[:resolved_count],
                   worst_health:       recovery[:worst_health],
@@ -89,11 +96,20 @@ module Legion
               private
 
               def adversity_tracker
-                @adversity_tracker ||= Helpers::AdversityTracker.new
+                @adversity_tracker ||= Legion::Extensions::Agentic::Affect::Resilience::Helpers::AdversityTracker.new
               end
 
               def resilience_model
-                @resilience_model ||= Helpers::ResilienceModel.new
+                @resilience_model ||= Legion::Extensions::Agentic::Affect::Resilience::Helpers::ResilienceModel.new
+              end
+
+              def measured_resilience?(tick_results:, **)
+                scores = [
+                  tick_results.dig(:prediction_engine, :error_rate), tick_results.dig(:conflict, :severity),
+                  tick_results.dig(:fatigue, :energy), tick_results.dig(:emotional_evaluation, :arousal)
+                ]
+                [true, false].include?(tick_results.dig(:trust, :violation)) ||
+                  scores.any? { |value| Legion::Extensions::Agentic::Affect::Helpers::Validation.measured?(value: value) }
               end
 
               def detect_adversities(tick_results)

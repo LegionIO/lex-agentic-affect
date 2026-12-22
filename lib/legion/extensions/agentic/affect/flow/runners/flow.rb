@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/affect/helpers/validation'
+
 module Legion
   module Extensions
     module Agentic
@@ -11,22 +13,23 @@ module Legion
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def update_flow(tick_results: {}, **)
-                challenge_input = extract_challenge(tick_results)
-                skill_input = extract_skill(tick_results)
-                modifiers = extract_modifiers(tick_results)
-
-                flow_detector.update(challenge_input: challenge_input, skill_input: skill_input, modifiers: modifiers)
-
-                breakers = detect_flow_breakers(tick_results)
-                if breakers.any? && flow_detector.in_flow?
-                  flow_detector.instance_variable_set(:@flow_state, :disrupted)
-                  flow_detector.instance_variable_set(:@consecutive_flow_ticks, 0)
+                tick = Legion::Extensions::Agentic::Affect::Helpers::Validation.measured_tick(values: tick_results)
+                measured = measured_flow?(tick_results: tick)
+                breakers = detect_flow_breakers(tick)
+                if measured || breakers.any?
+                  flow_detector.update(
+                    challenge_input: measured ? extract_challenge(tick) : flow_detector.challenge,
+                    skill_input:     measured ? extract_skill(tick) : flow_detector.skill,
+                    modifiers:       extract_modifiers(tick).merge(disrupted: breakers.any?)
+                  )
                 end
 
                 log.debug("[flow] state=#{flow_detector.flow_state} score=#{flow_detector.flow_score.round(3)} " \
                           "deep=#{flow_detector.deep_flow?} breakers=#{breakers}")
 
                 {
+                  success:   true,
+                  status:    measured || breakers.any? ? :completed : :skipped,
                   state:     flow_detector.flow_state,
                   score:     flow_detector.flow_score.round(3),
                   in_flow:   flow_detector.in_flow?,
@@ -71,7 +74,16 @@ module Legion
               private
 
               def flow_detector
-                @flow_detector ||= Helpers::FlowDetector.new
+                @flow_detector ||= Legion::Extensions::Agentic::Affect::Flow::Helpers::FlowDetector.new
+              end
+
+              def measured_flow?(tick_results:, **)
+                scores = [
+                  tick_results.dig(:prediction_engine, :rolling_accuracy), tick_results.dig(:prediction_engine, :error_rate),
+                  tick_results.dig(:action_selection, :complexity), tick_results.dig(:memory_retrieval, :avg_strength),
+                  tick_results.dig(:habit, :automation_level)
+                ].compact
+                scores.any? && scores.all? { |value| Legion::Extensions::Agentic::Affect::Helpers::Validation.fraction?(value: value) }
               end
 
               def extract_challenge(tick_results)
