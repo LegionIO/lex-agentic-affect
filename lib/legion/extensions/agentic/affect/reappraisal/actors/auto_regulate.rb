@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'legion/extensions/actors/every'
+require 'legion/extensions/agentic/affect/reappraisal/runners/cognitive_reappraisal'
 
 module Legion
   module Extensions
@@ -18,7 +19,9 @@ module Legion
               end
 
               def time
-                300
+                interval = Legion::Extensions::Agentic::Affect.settings[:reappraisal][:interval_seconds]
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.positive_integer!(value: interval, path: 'reappraisal.interval_seconds')
+                interval
               end
 
               def run_now?

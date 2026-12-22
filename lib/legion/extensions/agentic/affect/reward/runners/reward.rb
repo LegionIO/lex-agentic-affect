@@ -1,5 +1,10 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+require 'legion/extensions/agentic/affect/settings'
+require 'legion/extensions/agentic/affect/reward/helpers/reward_signal'
+require 'legion/extensions/agentic/affect/reward/helpers/reward_store'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +12,9 @@ module Legion
         module Reward
           module Runners
             module Reward
+              include Legion::Logging::Helper
+
+              # Standalone runners have no LegionIO host.
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -35,7 +43,7 @@ module Legion
                 report
               end
 
-              def reward_history(limit: 20, **)
+              def reward_history(limit: Legion::Extensions::Agentic::Affect.settings[:reward][:recent_limit], **)
                 recent = reward_store.signal.recent_rewards(limit)
                 log.debug("[reward] history: #{recent.size} entries")
 
@@ -81,7 +89,7 @@ module Legion
               private
 
               def reward_store
-                @reward_store ||= Helpers::RewardStore.new
+                @reward_store ||= Legion::Extensions::Agentic::Affect::Reward::Helpers::RewardStore.new
               end
             end
           end

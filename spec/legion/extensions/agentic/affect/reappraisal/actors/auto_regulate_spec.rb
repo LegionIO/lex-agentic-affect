@@ -1,17 +1,6 @@
 # frozen_string_literal: true
 
-module Legion
-  module Extensions
-    module Actors
-      class Every # rubocop:disable Lint/EmptyClass
-      end
-    end
-  end
-end
-
-$LOADED_FEATURES << 'legion/extensions/actors/every'
-
-require_relative '../../../../../../../lib/legion/extensions/agentic/affect/reappraisal/actors/auto_regulate'
+require 'legion/extensions/agentic/affect/reappraisal/actors/auto_regulate'
 
 RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Actor::AutoRegulate do
   subject(:actor) { described_class.new }
@@ -26,6 +15,15 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Actor::AutoRegu
 
   describe '#time' do
     it { expect(actor.time).to eq 300 }
+
+    it 'uses the reappraisal interval at startup and rejects nonpositive intervals' do
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { reappraisal: { interval_seconds: 120 } } } }) do
+        expect(actor.time).to eq(120)
+      end
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { reappraisal: { interval_seconds: 0 } } } }) do
+        expect { actor.time }.to raise_error(ArgumentError, /interval_seconds/)
+      end
+    end
   end
 
   describe '#run_now?' do

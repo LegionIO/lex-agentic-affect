@@ -1,17 +1,6 @@
 # frozen_string_literal: true
 
-# Stub the base class before loading the actor
-module Legion
-  module Extensions
-    module Actors
-      class Every; end # rubocop:disable Lint/EmptyClass
-    end
-  end
-end
-
-$LOADED_FEATURES << 'legion/extensions/actors/every'
-
-require_relative '../../../../../../../lib/legion/extensions/agentic/affect/emotion/actors/momentum_decay'
+require 'legion/extensions/agentic/affect/emotion/actors/momentum_decay'
 
 RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Actor::MomentumDecay do
   subject(:actor) { described_class.new }
@@ -26,6 +15,15 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Actor::MomentumDeca
 
   describe '#time' do
     it { expect(actor.time).to eq 60 }
+
+    it 'uses the momentum interval at startup and rejects nonpositive intervals' do
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { emotion: { momentum: { interval_seconds: 40 } } } } }) do
+        expect(actor.time).to eq(40)
+      end
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { emotion: { momentum: { interval_seconds: 0 } } } } }) do
+        expect { actor.time }.to raise_error(ArgumentError, /interval_seconds/)
+      end
+    end
   end
 
   describe '#run_now?' do

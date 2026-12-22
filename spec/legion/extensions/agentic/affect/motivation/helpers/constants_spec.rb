@@ -78,34 +78,36 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Motivation::Helpers::Constan
     end
   end
 
+  let(:defaults) { Legion::Extensions::Agentic::Affect.default_settings[:motivation] }
+
   describe 'thresholds' do
-    it 'APPROACH_THRESHOLD is above AVOIDANCE_THRESHOLD' do
-      expect(described_class::APPROACH_THRESHOLD).to be > described_class::AVOIDANCE_THRESHOLD
+    it 'approach_threshold is above avoidance_threshold' do
+      expect(defaults[:approach_threshold]).to be > defaults[:avoidance_threshold]
     end
 
-    it 'AVOIDANCE_THRESHOLD is above BURNOUT_THRESHOLD' do
-      expect(described_class::AVOIDANCE_THRESHOLD).to be > described_class::BURNOUT_THRESHOLD
+    it 'avoidance_threshold is above burnout_threshold' do
+      expect(defaults[:avoidance_threshold]).to be > defaults[:burnout_threshold]
     end
 
-    it 'AMOTIVATION_THRESHOLD is defined' do
-      expect(described_class::AMOTIVATION_THRESHOLD).to be_a(Float)
+    it 'amotivation_threshold is defined' do
+      expect(defaults[:amotivation_threshold]).to be_a(Float)
     end
 
-    it 'DRIVE_DECAY_RATE is small and positive' do
-      expect(described_class::DRIVE_DECAY_RATE).to be > 0.0
-      expect(described_class::DRIVE_DECAY_RATE).to be < 0.1
+    it 'decay_rate is small and positive' do
+      expect(defaults[:decay_rate]).to be > 0.0
+      expect(defaults[:decay_rate]).to be < 0.1
     end
 
-    it 'DRIVE_ALPHA is a valid EMA alpha' do
-      expect(described_class::DRIVE_ALPHA).to be > 0.0
-      expect(described_class::DRIVE_ALPHA).to be < 1.0
+    it 'drive_alpha is a valid EMA alpha' do
+      expect(defaults[:drive_alpha]).to be > 0.0
+      expect(defaults[:drive_alpha]).to be < 1.0
     end
   end
 
-  describe 'MAX_GOALS' do
+  describe 'max_goals' do
     it 'is a positive integer' do
-      expect(described_class::MAX_GOALS).to be_a(Integer)
-      expect(described_class::MAX_GOALS).to be > 0
+      expect(defaults[:max_goals]).to be_a(Integer)
+      expect(defaults[:max_goals]).to be > 0
     end
   end
 end

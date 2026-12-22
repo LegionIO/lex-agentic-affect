@@ -5,6 +5,33 @@ require 'spec_helper'
 RSpec.describe Legion::Extensions::Agentic::Affect::Motivation::Helpers::MotivationStore do
   subject(:store) { described_class.new }
 
+  it 'reads the configured initial drive, adaptation, satisfaction and decay rates' do
+    options = { initial_level: 0.2, drive_alpha: 1, decay_rate: 0, satisfaction_threshold: 0.4 }
+    Legion::Settings.with_overlay(extensions: { agentic: { affect: { motivation: options } } }) do
+      expect(store.drive_state.drive_level(:novelty)).to eq(0.2)
+      store.drive_state.update_drive(:novelty, 0.45)
+      store.drive_state.decay_all
+      expect(store.drive_state.drive_level(:novelty)).to eq(0.45)
+      expect(store.drive_state.satisfied?(:novelty)).to be(true)
+    end
+    store.drive_state.decay_all
+    expect(store.drive_state.drive_level(:novelty)).to be_within(0.0001).of(0.43)
+    expect(store.drive_state.satisfied?(:novelty)).to be(false)
+  end
+
+  it 'honors burnout and capacity changes without losing sibling goals on recommit' do
+    3.times { |index| store.commit_goal(index, [:novelty]) }
+    options = { burnout_threshold: 0.55, avoidance_threshold: 0.57, burnout_ticks: 1, max_goals: 2 }
+    Legion::Settings.with_overlay(extensions: { agentic: { affect: { motivation: options } } }) do
+      expect(store.burnout_check[:burnout]).to be(true)
+      expect(store.drive_state.current_mode).to eq(:dormant)
+      store.commit_goal(3, [:novelty])
+      store.commit_goal(3, [:competence])
+      expect(store.goal_motivations.keys).to eq([2, 3])
+    end
+    expect(store.burnout_check[:burnout]).to be(false)
+  end
+
   describe '#initialize' do
     it 'creates a default drive_state' do
       expect(store.drive_state).to be_a(Legion::Extensions::Agentic::Affect::Motivation::Helpers::DriveState)
@@ -175,9 +202,9 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Motivation::Helpers::Motivat
     end
   end
 
-  describe 'goal cap (MAX_GOALS)' do
-    it 'does not exceed MAX_GOALS entries' do
-      max = Legion::Extensions::Agentic::Affect::Motivation::Helpers::Constants::MAX_GOALS
+  describe 'goal cap (max_goals)' do
+    it 'does not exceed max_goals entries' do
+      max = Legion::Extensions::Agentic::Affect.default_settings[:motivation][:max_goals]
       (max + 5).times { |i| store.commit_goal("goal_#{i}", [:autonomy]) }
       expect(store.goal_motivations.size).to be <= max
     end

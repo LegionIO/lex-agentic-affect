@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
 require 'legion/extensions/agentic/affect/motivation/helpers/constants'
 require 'legion/extensions/agentic/affect/motivation/helpers/drive_state'
 require 'legion/extensions/agentic/affect/motivation/helpers/motivation_store'
@@ -11,13 +12,13 @@ module Legion
       module Affect
         module Motivation
           class Client
-            include Legion::Extensions::Helpers::Lex
-            include Runners::Motivation
+            include Legion::Logging::Helper
+            include Legion::Extensions::Agentic::Affect::Motivation::Runners::Motivation
 
             attr_reader :motivation_store
 
             def initialize(motivation_store: nil, **)
-              @motivation_store = motivation_store || Helpers::MotivationStore.new
+              @motivation_store = motivation_store || Legion::Extensions::Agentic::Affect::Motivation::Helpers::MotivationStore.new
             end
           end
         end

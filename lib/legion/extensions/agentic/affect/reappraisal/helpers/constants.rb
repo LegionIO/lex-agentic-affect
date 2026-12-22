@@ -7,9 +7,6 @@ module Legion
         module Reappraisal
           module Helpers
             module Constants
-              MAX_EVENTS       = 300
-              MAX_REAPPRAISALS = 500
-
               STRATEGIES = %i[
                 reinterpretation
                 distancing
@@ -18,15 +15,6 @@ module Legion
                 perspective_taking
                 temporal_distancing
               ].freeze
-
-              STRATEGY_EFFECTIVENESS = {
-                reinterpretation:    0.25,
-                distancing:          0.15,
-                benefit_finding:     0.20,
-                normalizing:         0.12,
-                perspective_taking:  0.18,
-                temporal_distancing: 0.10
-              }.freeze
 
               VALENCE_LABELS = {
                 (0.5..)       => :positive,
@@ -51,10 +39,6 @@ module Legion
                 (0.2...0.4) => :poor,
                 (..0.2)     => :minimal
               }.freeze
-
-              NEGATIVE_VALENCE_THRESHOLD      = -0.3
-              HIGH_INTENSITY_THRESHOLD        = 0.7
-              REAPPRAISAL_DIFFICULTY_MULTIPLIER = 0.5
 
               module_function
 

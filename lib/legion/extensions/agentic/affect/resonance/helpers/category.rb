@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'securerandom'
+require 'legion/extensions/agentic/affect/settings'
 
 module Legion
   module Extensions
@@ -11,14 +12,14 @@ module Legion
             class Category
               attr_reader :id, :prototype, :match_count, :last_matched_at
 
-              def initialize(prototype:)
+              def initialize(prototype:, **)
                 @id              = SecureRandom.uuid
                 @prototype       = prototype.map { |v| v.to_f.clamp(0.0, 1.0) }
                 @match_count     = 0
                 @last_matched_at = nil
               end
 
-              def match_quality(input:)
+              def match_quality(input:, **)
                 return 0.0 if @prototype.empty? || input.empty?
 
                 len          = [@prototype.size, input.size].min
@@ -27,7 +28,7 @@ module Legion
                 cosine_similarity(proto_slice, input_slice)
               end
 
-              def update_prototype!(input:, learning_rate: Constants::DEFAULT_LEARNING_RATE)
+              def update_prototype!(input:, learning_rate: Legion::Extensions::Agentic::Affect.settings[:resonance][:learning_rate], **)
                 rate = learning_rate.clamp(0.0, 1.0)
                 input_normalized = input.map { |v| v.to_f.clamp(0.0, 1.0) }
 

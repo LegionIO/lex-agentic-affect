@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.1.15] - 2026-12-18
+### Added
+- Add the stateless `Affect::Helpers::InitiativeDrive.call` helper. It replays a bounded history of confirmed human benefit and can favor clarification after an uncertain inference or unexpected rejection.
+- Configure the report window, signed success and failure signals, clarification bonus cap, optional LLM reappraisal and output token budget under `extensions.agentic.affect`. The cap cannot exceed 5%.
+
+### Changed
+- Move attention, partner absence, knowledge alerts, baseline adaptation, momentum and history retention to Affect defaults. Apply live overrides to reward, drive, reappraisal and resonance decisions. The initiative replay ceiling of 200 reports and bonus ceiling of 5% remain fixed.
+- Configure the momentum decay and automatic reappraisal timer intervals at actor startup.
+- Read urgency, importance, familiarity, signal defaults and gut confidence from `extensions.agentic.affect.emotion`. Configure `valence.source_urgency` and `valence.familiarity_saturation` in place of the former `SOURCE_URGENCY` and `FAMILIARITY_SATURATION` constants. Reject invalid weights and thresholds before changing emotional state.
+
+### Fixed
+- Register Affect defaults with `legion-settings` at load time. Keep partial profiles and concurrent overrides scoped to Affect across reloads and read the configured urgency for partner absence.
+- Load the extension, initiative helper, emotion runners, reappraisal runner and resonance engine without a running LegionIO host.
+- Send reappraisal through the normal structured LLM helper as an identified service. Skip recursive advisory review and debate while retaining policy checks, audit and metering.
+- Report original operational exceptions through `handle_exception`. Keep supplied or mechanical appraisals when model settings cannot be read or inference is unavailable or invalid. Retry settings on the next event. Invalid configuration and programming errors still propagate.
+- Preserve domain familiarity across observations and decay idle momentum toward rest. Pass the domain to `track_domain` as `domain:`.
+
 ## [0.1.14] - 2026-10-29
 ### Fixed
 - Decay emotional momentum toward rest instead of introducing synthetic valence and arousal during idle maintenance.

@@ -11,11 +11,10 @@ module Legion
       module Affect
         module Reappraisal
           class Client
-            include Legion::Extensions::Helpers::Lex
-            include Runners::CognitiveReappraisal
+            include Legion::Extensions::Agentic::Affect::Reappraisal::Runners::CognitiveReappraisal
 
             def initialize(engine: nil, **)
-              @reappraisal_engine = engine || Helpers::ReappraisalEngine.new
+              @reappraisal_engine = engine || Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::ReappraisalEngine.new
             end
 
             private

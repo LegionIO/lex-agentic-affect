@@ -11,11 +11,11 @@ module Legion
       module Affect
         module Resonance
           class Client
-            include Legion::Extensions::Helpers::Lex
-            include Runners::CognitiveResonance
+            include Legion::Logging::Helper
+            include Legion::Extensions::Agentic::Affect::Resonance::Runners::CognitiveResonance
 
             def initialize(**)
-              @default_engine = Helpers::ResonanceEngine.new
+              @default_engine = Legion::Extensions::Agentic::Affect::Resonance::Helpers::ResonanceEngine.new
             end
           end
         end

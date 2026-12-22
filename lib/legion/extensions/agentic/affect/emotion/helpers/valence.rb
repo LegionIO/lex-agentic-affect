@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/affect/settings'
+require 'legion/extensions/agentic/affect/helpers/validation'
+
 module Legion
   module Extensions
     module Agentic
@@ -8,39 +11,11 @@ module Legion
           module Helpers
             module Valence
               DIMENSIONS = %i[urgency importance novelty familiarity].freeze
-              MAX_MAGNITUDE = Math.sqrt(4.0) # all 4 dimensions at 1.0
-
-              # Attention modulation weights (from spec Section 6.1)
-              URGENCY_ATTENTION_WEIGHT    = 0.4
-              IMPORTANCE_ATTENTION_WEIGHT = 0.35
-              NOVELTY_ATTENTION_WEIGHT    = 0.25
-              ATTENTION_MULTIPLIER        = 0.3
-
-              # Momentum
-              MOMENTUM_ALPHA = 0.3
-
-              # Source urgency map (spec Section 3.2)
-              SOURCE_URGENCY = {
-                firmware_violation: 1.0,
-                human_direct:       0.9,
-                direct_address:     0.8,
-                mesh_priority:      0.7,
-                scheduled:          0.4,
-                partner_absence:    0.2,
-                ambient:            0.1
-              }.freeze
-
-              # Partner absence importance scaling
-              ABSENCE_BASE_IMPORTANCE = 0.4
-              ABSENCE_IMPORTANCE_SCALE = 0.1
-              ABSENCE_MAX_IMPORTANCE = 0.7
-
-              # Familiarity saturation (spec Section 3.5)
-              FAMILIARITY_SATURATION = 100
+              MAX_MAGNITUDE = 2.0 # Euclidean norm when all four dimensions equal one
 
               module_function
 
-              def new_valence(urgency: 0.0, importance: 0.0, novelty: 0.0, familiarity: 0.0)
+              def new_valence(urgency: 0.0, importance: 0.0, novelty: 0.0, familiarity: 0.0, **)
                 {
                   urgency:     clamp(urgency),
                   importance:  clamp(importance),
@@ -80,15 +55,25 @@ module Legion
                 clamp(total / (valences.size * MAX_MAGNITUDE))
               end
 
-              def absence_importance(consecutive_misses)
-                raw = ABSENCE_BASE_IMPORTANCE + (ABSENCE_IMPORTANCE_SCALE * Math.log(consecutive_misses + 1))
-                clamp(raw, 0.0, ABSENCE_MAX_IMPORTANCE)
+              def absence_importance(consecutive_misses, absence: Legion::Extensions::Agentic::Affect.settings[:emotion][:partner_absence], **)
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.fractions!(
+                  values: absence, fields: %i[base_importance importance_scale max_importance novelty familiarity], path: 'emotion.partner_absence'
+                )
+                raw = absence[:base_importance] + (absence[:importance_scale] * Math.log(consecutive_misses + 1))
+                clamp(raw, 0.0, absence[:max_importance])
               end
 
               def modulate_salience(base_salience, valence)
-                boost = ((valence[:urgency] * URGENCY_ATTENTION_WEIGHT) +
-                         (valence[:importance] * IMPORTANCE_ATTENTION_WEIGHT) +
-                         (valence[:novelty] * NOVELTY_ATTENTION_WEIGHT)) * ATTENTION_MULTIPLIER
+                attention = Legion::Extensions::Agentic::Affect.settings[:emotion][:attention]
+                raise ArgumentError, 'emotion.attention must be a hash' unless attention.is_a?(Hash)
+
+                weights = attention[:weights]
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.weights!(
+                  values: weights, fields: %i[urgency importance novelty], path: 'emotion.attention.weights'
+                )
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.fraction!(value: attention[:multiplier], path: 'emotion.attention.multiplier')
+                boost = ((valence[:urgency] * weights[:urgency]) + (valence[:importance] * weights[:importance]) +
+                         (valence[:novelty] * weights[:novelty])) * attention[:multiplier]
                 clamp(base_salience + boost)
               end
 

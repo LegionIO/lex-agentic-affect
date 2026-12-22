@@ -64,6 +64,16 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reward::Runners::Reward do
   end
 
   describe '#reward_history' do
+    it 'uses the configured view size and discount while preserving an explicit limit' do
+      3.times { client.compute_reward(tick_results: positive_tick) }
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { reward: { recent_limit: 1, temporal_discount: 0 } } } }) do
+        expect(client.reward_history[:history].size).to eq(1)
+        result = client.reward_history(limit: 2)
+        expect(result[:history].size).to eq(2)
+        expect(result[:discounted_return]).to eq(result[:history].last[:reward].round(4))
+      end
+    end
+
     it 'returns empty initially' do
       result = client.reward_history
       expect(result[:history]).to be_empty
