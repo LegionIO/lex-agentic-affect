@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.16] - 2026-12-22
+### Fixed
+- Measure domain familiarity from prior observations and the configured saturation count. The optional `domain_count:` input scores a caller's scoped history without reading or updating a shared baseline.
+- Require independent supporting outcomes before reporting reliable gut confidence. Count repeated event IDs once, discard conflicting copies and reduce confidence for contrary outcomes. Existing calls still receive their descriptive signal and arousal.
+
+### Added
+- Configure `extensions.agentic.affect.emotion.gut.min_support` to require at least two distinct supporting events. The runner reports support and contradiction counts without exposing the identifiers.
+
 ## [0.1.15] - 2026-12-18
 ### Added
 - Add the stateless `Affect::Helpers::InitiativeDrive.call` helper. It replays a bounded history of confirmed human benefit and can favor clarification after an uncertain inference or unexpected rejection.

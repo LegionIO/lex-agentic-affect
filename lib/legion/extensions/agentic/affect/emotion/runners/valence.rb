@@ -19,19 +19,27 @@ module Legion
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
-              def evaluate_valence(signal:, source_type: :ambient, deadline: nil, domain: nil, **)
-                score_valence(signal: signal, source_type: source_type, deadline: deadline, domain: domain,
+              def evaluate_valence(signal:, source_type: :ambient, deadline: nil, domain: nil, domain_count: nil, **)
+                score_valence(signal: signal, source_type: source_type, deadline: deadline, domain: domain, domain_count: domain_count,
                               affect: Legion::Extensions::Agentic::Affect.settings)
               end
 
-              def score_valence(signal:, source_type:, affect:, deadline: nil, domain: nil, **)
+              def score_valence(signal:, source_type:, affect:, deadline: nil, domain: nil, domain_count: nil, **)
                 raise ArgumentError, 'agentic.affect.emotion must be a hash' unless affect.is_a?(Hash) && affect[:emotion].is_a?(Hash)
 
                 scoring = affect[:emotion][:valence]
                 Legion::Extensions::Agentic::Affect::Helpers::Validation.valence!(values: scoring)
                 adaptation = affect[:emotion][:baseline]
                 Legion::Extensions::Agentic::Affect::Helpers::Validation.baseline!(values: adaptation)
-                baseline = @emotion_baseline ||= Legion::Extensions::Agentic::Affect::Emotion::Helpers::Baseline.new(adaptation: adaptation)
+                # A caller supplying history owns its scope. Do not read or
+                # advance a shared receiver's baseline or domain counters.
+                scoped = !domain_count.nil?
+                baseline = if scoped
+                             Legion::Extensions::Agentic::Affect::Helpers::Validation.nonnegative_integer!(value: domain_count, path: 'domain_count')
+                             Legion::Extensions::Agentic::Affect::Emotion::Helpers::Baseline.new(adaptation: adaptation)
+                           else
+                             @emotion_baseline ||= Legion::Extensions::Agentic::Affect::Emotion::Helpers::Baseline.new(adaptation: adaptation)
+                           end
                 inputs = scoring[:signal_defaults]
                 # Absent and false hints use the configured default. An explicit numeric zero is evidence.
                 inputs = inputs.to_h { |field, default| [field, signal[field] || default] } if signal.is_a?(Hash)
@@ -39,22 +47,20 @@ module Legion
                 urgency_raw = compute_urgency(hint: inputs[:urgency_hint], source_type: source_type, deadline: deadline, scoring: scoring)
                 importance_raw = compute_importance(inputs: inputs, weights: scoring[:importance_weights])
                 novelty_raw = inputs[:novelty_score]
-                familiarity_raw = compute_familiarity(domain: domain, saturation: scoring[:familiarity_saturation])
+                familiarity = compute_familiarity(domain: domain, domain_count: domain_count, saturation: scoring[:familiarity_saturation])
 
                 valence = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.new_valence(
                   urgency:     baseline.normalize(urgency_raw, :urgency, minimum_stddev: adaptation[:minimum_stddev]),
                   importance:  baseline.normalize(importance_raw, :importance, minimum_stddev: adaptation[:minimum_stddev]),
                   novelty:     baseline.normalize(novelty_raw, :novelty, minimum_stddev: adaptation[:minimum_stddev]),
-                  familiarity: baseline.normalize(familiarity_raw, :familiarity, minimum_stddev: adaptation[:minimum_stddev])
+                  familiarity: familiarity
                 )
 
-                # Update baselines with raw scores
-                Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence::DIMENSIONS.each do |dim|
-                  raw = { urgency: urgency_raw, importance: importance_raw,
-                          novelty: novelty_raw, familiarity: familiarity_raw }[dim]
-                  baseline.update(dim, raw, alpha: adaptation[:alpha])
+                unless scoped
+                  raw = { urgency: urgency_raw, importance: importance_raw, novelty: novelty_raw, familiarity: familiarity }
+                  raw.each { |dim, value| baseline.update(dim, value, alpha: adaptation[:alpha]) }
+                  record_domain_signal(domain: domain)
                 end
-                record_domain_signal(domain: domain)
 
                 magnitude = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.magnitude(valence)
                 dominant = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.dominant_dimension(valence)
@@ -173,8 +179,14 @@ module Legion
                   ((1.0 - inputs[:reversibility]) * weights[:irreversibility]) + (inputs[:outcome_severity] * weights[:severity])
               end
 
-              def compute_familiarity(domain:, saturation:, **)
-                signal_count = domain_counts.fetch(domain, 0)
+              def compute_familiarity(domain:, domain_count:, saturation:, **)
+                signal_count = if !domain || domain.to_s.strip.empty?
+                                 0
+                               elsif domain_count.nil?
+                                 domain_counts.fetch(domain, 0)
+                               else
+                                 domain_count
+                               end
                 Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.clamp(signal_count.fdiv(saturation))
               end
             end

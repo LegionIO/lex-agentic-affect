@@ -76,6 +76,7 @@ module Legion
             },
             gut:                     {
               confidence_threshold: 0.5,
+              min_support:          2,
               memory_saturation:    10,
               confidence_weights:   { consensus: 0.6, evidence: 0.4 },
               thresholds:           {

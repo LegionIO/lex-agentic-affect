@@ -27,6 +27,9 @@ module Legion
 
             def gut!(values:, confidence_threshold:, **)
               raise ArgumentError, 'emotion.gut must be a hash' unless values.is_a?(Hash)
+              unless values[:min_support].is_a?(Integer) && values[:min_support] >= 2
+                raise ArgumentError, 'emotion.gut.min_support must be an integer of at least two'
+              end
 
               positive_integer!(value: values[:memory_saturation], path: 'emotion.gut.memory_saturation')
               weights!(values: values[:confidence_weights], fields: %i[consensus evidence], path: 'emotion.gut.confidence_weights')

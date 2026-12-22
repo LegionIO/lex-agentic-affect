@@ -5,7 +5,7 @@ Domain consolidation gem for emotion, affect, and motivational processing. Bundl
 ## Overview
 
 **Gem**: `lex-agentic-affect`
-**Version**: 0.1.15
+**Version**: 0.1.16
 **Namespace**: `Legion::Extensions::Agentic::Affect`
 
 ## Sub-Modules
@@ -173,7 +173,8 @@ weights must sum to 1. Windows and saturation counts are positive integers.
 | `valence.signal_defaults` | `urgency_hint` 0, `domain_weight` 0.5, `impact_scope` 0.3, `reversibility` 0.5, `outcome_severity` 0.3, `novelty_score` 0.5 |
 | `valence.urgency_weights` | `deadline` 0.5, `source` 0.3, `hint` 0.2 |
 | `valence.importance_weights` | `domain` 0.3, `impact` 0.2, `irreversibility` 0.25, `severity` 0.25 |
-| `gut.memory_saturation` | `10` memory signals |
+| `gut.min_support` | `2` independent supporting events, integer at least 2 |
+| `gut.memory_saturation` | `10` independent supporting events |
 | `gut.confidence_weights` | `consensus` 0.6, `evidence` 0.4 |
 | `gut.confidence_threshold` | `0.5`, unless the caller passes a threshold |
 | `gut.thresholds` | `alarm_urgency` 0.7, `alarm_importance` 0.7, `heightened_arousal` 0.7, `explore_novelty` 0.7, `explore_familiarity` 0.3, `attend_importance` 0.6, `calm_arousal` 0.2 |
@@ -184,6 +185,36 @@ only the listed keys and has no effect on caller identity or permissions.
 Keep `calm_arousal` below `heightened_arousal`. Signal classification still
 checks for an alarm first. A lower memory saturation makes each observation
 contribute more evidence until the evidence score reaches 1.
+
+Pass the number of **prior** accepted events in the current owner's project
+and domain through `domain_count:`. The runner divides this count by
+`valence.familiarity_saturation` and caps the result at 1. An explicit zero
+starts a new history. Supplying a count keeps the calculation independent of
+the receiver's baseline. A standalone client can omit the argument to maintain
+its own domain counters and moving baseline.
+
+```ruby
+client = Legion::Extensions::Agentic::Affect::Emotion::Client.new
+result = client.evaluate_valence(signal: {}, domain: 'review', domain_count: 12)
+outcomes = [
+  { event_id: 'check-a', direction: :support },
+  { event_id: 'check-b', direction: :support }
+]
+client.gut_instinct(valences: [result[:valence]], memory_signals: outcomes)
+```
+
+The caller must select verified outcomes for the same owner, project and
+decision. Each row contains an opaque event ID and a direction of `:support`
+or `:contradict`. Repeated copies count once. Conflicting copies of the same
+event and untyped entries contribute nothing. A valence alone describes a
+signal and cannot establish agreement. The caller must check `:reliable`
+before using a signal to decide an action.
+
+The example gives familiarity 0.12 and confidence 0.68 under the defaults.
+A third independent event in the opposite direction cuts that confidence to
+about 0.227. The score multiplies the weighted consensus and evidence score
+by the positive margin of supporting over contrary events divided by the total.
+Below the support minimum, confidence is zero even when the threshold is zero.
 
 ## Notes
 

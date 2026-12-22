@@ -21,7 +21,10 @@ module Legion
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def gut_instinct(valences:, memory_signals: [], confidence_threshold: nil, **)
-                return { signal: :neutral, confidence: 0.0, basis: :insufficient_data } if valences.empty?
+                if valences.empty?
+                  return { signal: :neutral, confidence: 0.0, basis: :insufficient_data, reliable: false,
+                           support_count: 0, contradiction_count: 0 }
+                end
 
                 affect = Legion::Extensions::Agentic::Affect.settings
                 raise ArgumentError, 'agentic.affect.emotion must be a hash' unless affect.is_a?(Hash) && affect[:emotion].is_a?(Hash)
@@ -34,25 +37,17 @@ module Legion
                 dominant = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.dominant_dimension(aggregate)
 
                 signal = determine_signal(aggregate: aggregate, arousal: arousal, thresholds: gut[:thresholds])
-                confidence = compute_confidence(valences: valences, memory_signals: memory_signals,
-                                                saturation: gut[:memory_saturation], weights: gut[:confidence_weights])
-                reliable = confidence >= confidence_threshold
+                counts = evidence_counts(memory_signals: memory_signals)
+                assessment = compute_confidence(counts: counts, gut: gut)
+                confidence = assessment.fetch(:confidence)
+                reliable = confidence.positive? && confidence >= confidence_threshold
 
                 log.debug("[emotion] gut instinct: signal=#{signal} confidence=#{confidence.round(2)} " \
                           "arousal=#{arousal.round(2)} dominant=#{dominant} reliable=#{reliable}")
 
-                result = {
-                  signal:     signal,
-                  confidence: confidence,
-                  arousal:    arousal,
-                  dominant:   dominant,
-                  aggregate:  aggregate,
-                  reliable:   reliable
-                }
-
                 emotion_momentum.update(aggregate, arousal, momentum: affect[:emotion][:momentum])
 
-                result
+                assessment.merge(signal: signal, arousal: arousal, dominant: dominant, aggregate: aggregate, reliable: reliable)
               end
 
               def decay_momentum(**)
@@ -99,14 +94,41 @@ module Legion
                 end
               end
 
-              def compute_confidence(valences:, memory_signals:, saturation:, weights:, **)
-                magnitudes = valences.map { |v| Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.magnitude(v) }
-                mean_mag = magnitudes.sum / magnitudes.size
-                variance = magnitudes.sum { |m| (m - mean_mag)**2 } / magnitudes.size
+              # The caller owns scope and provenance. Each measured outcome can
+              # vote once. Two directions for one occurrence invalidate it.
+              def evidence_counts(memory_signals:, **)
+                return { support_count: 0, contradiction_count: 0 } unless memory_signals.is_a?(Array)
 
-                consensus = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.clamp(1.0 - Math.sqrt(variance))
-                evidence = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.clamp(memory_signals.size.fdiv(saturation))
-                Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.clamp((consensus * weights[:consensus]) + (evidence * weights[:evidence]))
+                votes = {}
+                memory_signals.each do |row|
+                  next unless row.is_a?(Hash) && row.size == 2 && row.key?(:event_id) && row.key?(:direction)
+
+                  id = row[:event_id]
+                  next unless id.is_a?(String) && id.ascii_only? && !id.empty? && id.strip == id
+
+                  direction = case row[:direction]
+                              when :support, 'support' then :support
+                              when :contradict, 'contradict' then :contradict
+                              else next
+                              end
+                  votes[id] = votes.fetch(id, direction) == direction ? direction : :conflict
+                end
+                totals = votes.each_value.tally
+                { support_count: totals.fetch(:support, 0), contradiction_count: totals.fetch(:contradict, 0) }
+              end
+
+              # Valences describe the present signal. Only independent outcomes
+              # establish support. Opposing outcomes reduce both score components.
+              def compute_confidence(counts:, gut:, **)
+                support = counts.fetch(:support_count)
+                contrary = counts.fetch(:contradiction_count)
+                return { **counts, confidence: 0.0, basis: :insufficient_data } if support < gut[:min_support]
+
+                margin = (support - contrary).fdiv(support + contrary).clamp(0.0, 1.0)
+                coverage = support.fdiv(gut[:memory_saturation]).clamp(0.0, 1.0)
+                weights = gut[:confidence_weights]
+                confidence = margin * (weights[:consensus] + (coverage * weights[:evidence]))
+                { **counts, confidence: confidence.clamp(0.0, 1.0), basis: contrary.positive? ? :conflicting_evidence : :corroborated }
               end
             end
           end
