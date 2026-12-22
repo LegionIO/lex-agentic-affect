@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
 require 'legion/extensions/agentic/affect/helpers/validation'
 
 module Legion
@@ -9,6 +10,7 @@ module Legion
         module Flow
           module Runners
             module Flow
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -24,8 +26,14 @@ module Legion
                   )
                 end
 
-                log.debug("[flow] state=#{flow_detector.flow_state} score=#{flow_detector.flow_score.round(3)} " \
-                          "deep=#{flow_detector.deep_flow?} breakers=#{breakers}")
+                if measured || breakers.any?
+                  log.debug do
+                    "action=update_flow state=#{flow_detector.flow_state} score=#{flow_detector.flow_score.round(3)} " \
+                      "breakers=#{breakers.size}"
+                  end
+                elsif tick_results.is_a?(Hash) && tick_results.any?
+                  log.debug { 'action=update_flow status=skipped reason=no_usable_measurement' }
+                end
 
                 {
                   success:   true,
@@ -42,24 +50,27 @@ module Legion
               end
 
               def flow_status(**)
-                log.debug("[flow] status: state=#{flow_detector.flow_state} score=#{flow_detector.flow_score.round(3)}")
+                log.debug { "action=flow_status state=#{flow_detector.flow_state} score=#{flow_detector.flow_score.round(3)}" }
                 flow_detector.to_h
               end
 
               def flow_effects(**)
                 effects = flow_detector.flow_effects
-                log.debug("[flow] effects: #{effects}")
+                log.debug { "action=flow_effects in_flow=#{flow_detector.in_flow?} deep_flow=#{flow_detector.deep_flow?}" }
                 { effects: effects, in_flow: flow_detector.in_flow?, deep_flow: flow_detector.deep_flow? }
               end
 
               def flow_history(limit: 20, **)
                 recent = flow_detector.history.last(limit)
-                log.debug("[flow] history: #{recent.size} entries")
+                log.debug { "action=flow_history count=#{recent.size}" }
                 { history: recent, total: flow_detector.history.size }
               end
 
               def flow_stats(**)
-                log.debug('[flow] stats')
+                log.debug do
+                  "action=flow_stats in_flow_ticks=#{flow_detector.total_flow_ticks} " \
+                    "trend=#{flow_detector.flow_trend}"
+                end
                 {
                   state:                  flow_detector.flow_state,
                   score:                  flow_detector.flow_score.round(3),

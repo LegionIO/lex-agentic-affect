@@ -22,6 +22,7 @@ module Legion
 
               def gut_instinct(valences:, memory_signals: [], confidence_threshold: nil, **)
                 if valences.empty?
+                  log.debug { 'action=gut_instinct status=skipped reason=no_valences' } if memory_signals.is_a?(Array) && memory_signals.any?
                   return { signal: :neutral, confidence: 0.0, basis: :insufficient_data, reliable: false,
                            support_count: 0, contradiction_count: 0 }
                 end
@@ -42,22 +43,24 @@ module Legion
                 confidence = assessment.fetch(:confidence)
                 reliable = confidence.positive? && confidence >= confidence_threshold
 
-                log.debug("[emotion] gut instinct: signal=#{signal} confidence=#{confidence.round(2)} " \
-                          "arousal=#{arousal.round(2)} dominant=#{dominant} reliable=#{reliable}")
-
                 emotion_momentum.update(aggregate, arousal, momentum: affect[:emotion][:momentum])
 
+                log.debug do
+                  "action=gut_instinct signal=#{signal} basis=#{assessment[:basis]} support=#{counts[:support_count]} " \
+                    "contradictions=#{counts[:contradiction_count]} confidence=#{confidence.round(3)} " \
+                    "threshold=#{confidence_threshold} reliable=#{reliable}"
+                end
                 assessment.merge(signal: signal, arousal: arousal, dominant: dominant, aggregate: aggregate, reliable: reliable)
               end
 
               def decay_momentum(**)
                 neutral = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.new_valence
                 momentum = emotion_momentum
+                before = momentum.stability
                 momentum.update(neutral, 0.0)
                 stability = momentum.stability
 
-                log.debug("[emotion] momentum decay: stability=#{stability.round(2)}")
-
+                log.debug { "action=decay_momentum stability=#{stability.round(3)}" } if before.round(3) != stability.round(3)
                 { decayed: true, stability: stability }
               end
 
@@ -65,7 +68,7 @@ module Legion
                 momentum = emotion_momentum
                 state = momentum.emotional_state
                 @emotion_baseline ||= Legion::Extensions::Agentic::Affect::Emotion::Helpers::Baseline.new
-                log.debug("[emotion] state query: stability=#{state[:stability]&.round(2)}")
+                log.debug { "action=emotional_state stability=#{state[:stability].round(3)} history=#{state[:history_size]}" }
                 {
                   momentum: state,
                   baseline: @emotion_baseline.dimensions

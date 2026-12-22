@@ -5,7 +5,7 @@ Domain consolidation gem for emotion, affect, and motivational processing. Bundl
 ## Overview
 
 **Gem**: `lex-agentic-affect`
-**Version**: 0.1.16
+**Version**: 0.1.17
 **Namespace**: `Legion::Extensions::Agentic::Affect`
 
 ## Sub-Modules
@@ -226,6 +226,12 @@ Below the support minimum, confidence is zero even when the threshold is zero.
 
 - `Affect::Motivation` reads the optional `:extinction` level from `tick_results` to update the survival drive.
 - `Regulation::Actor::RegulateEmotion` calls `update_emotional_regulation` (skill decay), not `regulate_emotion` which requires a live emotion signal and cannot be safely called as a background tick.
+
+## Reading the logs
+
+At debug level, `action=evaluate_valence` identifies scoped scoring and reports the four dimensions. `action=gut_instinct` reports independent support and contradiction counts, the confidence threshold and whether the resulting signal was reliable. `action=initiative_drive` shows how many human outcomes were accepted and why the clarification bonus changed. The records omit the original observations and event identifiers.
+
+Empty maintenance ticks are quiet. A nonempty batch with no usable measurement reports a skip reason. Info events record changes such as entering rest or committing a goal. When optional reappraisal is enabled, the native logs distinguish provider availability, invalid output and an accepted result without copying the prompt or reply.
 
 ## Development
 

@@ -64,10 +64,12 @@ module Legion
 
                 magnitude = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.magnitude(valence)
                 dominant = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.dominant_dimension(valence)
-                log.debug("[emotion] valence: source=#{source_type} magnitude=#{magnitude.round(2)} dominant=#{dominant} " \
-                          "u=#{valence[:urgency].round(2)} i=#{valence[:importance].round(2)} " \
-                          "n=#{valence[:novelty].round(2)} f=#{valence[:familiarity].round(2)}")
 
+                log.debug do
+                  "action=evaluate_valence scoped=#{scoped} magnitude=#{magnitude.round(3)} dominant=#{dominant} " \
+                    "urgency=#{valence[:urgency].round(3)} importance=#{valence[:importance].round(3)} " \
+                    "novelty=#{valence[:novelty].round(3)} familiarity=#{valence[:familiarity].round(3)}"
+                end
                 {
                   valence:            valence,
                   magnitude:          magnitude,
@@ -83,7 +85,7 @@ module Legion
                 arousal = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.compute_arousal(valences)
                 dominant = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.dominant_dimension(aggregated)
 
-                log.debug("[emotion] aggregate: count=#{valences.size} arousal=#{arousal.round(2)} dominant=#{dominant}")
+                log.debug { "action=aggregate_valences count=#{valences.size} arousal=#{arousal.round(3)} dominant=#{dominant}" } if valences.any?
                 {
                   aggregate: aggregated,
                   arousal:   arousal,
@@ -95,13 +97,16 @@ module Legion
               def modulate_attention(base_salience:, valence:, **)
                 modulated = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.modulate_salience(base_salience, valence)
                 boost = modulated - base_salience
-                log.debug("[emotion] attention modulation: base=#{base_salience.round(2)} modulated=#{modulated.round(2)} boost=#{boost.round(2)}")
+                log.debug do
+                  "action=modulate_attention base=#{base_salience.round(3)} " \
+                    "modulated=#{modulated.round(3)} boost=#{boost.round(3)}"
+                end
                 { original: base_salience, modulated: modulated, boost: boost }
               end
 
               def compute_arousal(valences:, **)
                 arousal = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.compute_arousal(valences)
-                log.debug("[emotion] arousal=#{arousal.round(2)} from #{valences.size} valences")
+                log.debug { "action=compute_arousal count=#{valences.size} arousal=#{arousal.round(3)}" } if valences.any?
                 { arousal: arousal }
               end
 
@@ -124,9 +129,10 @@ module Legion
                 magnitude = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.magnitude(valence)
                 dominant = Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence.dominant_dimension(valence)
 
-                log.debug("[emotion] partner_absence: misses=#{consecutive_misses} " \
-                          "importance=#{importance.round(2)} magnitude=#{magnitude.round(2)}")
-
+                log.debug do
+                  "action=evaluate_partner_absence misses=#{consecutive_misses} importance=#{importance.round(3)} " \
+                    "magnitude=#{magnitude.round(3)}"
+                end
                 { valence: valence, magnitude: magnitude, dominant_dimension: dominant,
                   event: :partner_absence, consecutive_misses: consecutive_misses }
               end
@@ -141,9 +147,10 @@ module Legion
                            outcome_severity: boost, novelty_score: alert[:novelty_score] }
                 result = score_valence(signal: signal, source_type: :mesh_priority, affect: affect)
 
-                log.info("[emotion] knowledge_vulnerability urgency raised: domains=#{Array(domains_at_risk).join(',')} " \
-                         "severity=#{severity} boost=#{boost.round(2)} urgency=#{result[:valence][:urgency].round(2)}")
-
+                log.info do
+                  "action=raise_urgency_for_knowledge_vulnerability domains=#{Array(domains_at_risk).size} " \
+                    "boost=#{boost.round(3)} urgency=#{result[:valence][:urgency].round(3)}"
+                end
                 result.merge(event: :knowledge_vulnerability, domains_at_risk: Array(domains_at_risk), urgency_boost: boost)
               end
 

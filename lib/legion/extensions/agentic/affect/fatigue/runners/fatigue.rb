@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
 require 'legion/extensions/agentic/affect/helpers/validation'
 
 module Legion
@@ -9,6 +10,7 @@ module Legion
         module Fatigue
           module Runners
             module Fatigue
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -28,8 +30,14 @@ module Legion
                          end
                 recommendation = fatigue_store.recommend_action
 
-                log.debug("[fatigue] tick: energy=#{result[:energy]} level=#{result[:fatigue_level]} " \
-                          "perf=#{result[:performance_factor]} rec=#{recommendation}")
+                if measured
+                  log.debug do
+                    "action=update_fatigue resting=#{resting} energy=#{result[:energy]} " \
+                      "recommendation=#{recommendation}"
+                  end
+                elsif tick_results.is_a?(Hash) && tick_results.any?
+                  log.debug { 'action=update_fatigue status=skipped reason=no_usable_measurement' }
+                end
 
                 {
                   success:            true,
@@ -45,8 +53,8 @@ module Legion
 
               def energy_status(**)
                 model = fatigue_store.model
-                log.debug("[fatigue] status: energy=#{model.energy.round(3)} level=#{model.fatigue_level}")
 
+                log.debug { "action=energy_status energy=#{model.energy.round(3)} level=#{model.fatigue_level}" }
                 {
                   energy:              model.energy.round(4),
                   fatigue_level:       model.fatigue_level,
@@ -60,29 +68,33 @@ module Legion
               end
 
               def enter_rest(mode: :full_rest, **)
-                return { success: false, error: "unknown recovery mode: #{mode}" } unless Helpers::Constants::RECOVERY_MODES.include?(mode)
+                unless Helpers::Constants::RECOVERY_MODES.include?(mode)
+                  log.warn { 'action=enter_rest status=skipped reason=unknown_recovery_mode' }
+                  return { success: false, error: "unknown recovery mode: #{mode}" }
+                end
 
                 fatigue_store.model.enter_recovery(mode)
-                log.info("[fatigue] entered recovery mode=#{mode}")
+                log.info { "action=enter_rest mode=#{mode} energy=#{fatigue_store.model.energy.round(3)}" }
                 { success: true, mode: mode, energy: fatigue_store.model.energy.round(4) }
               end
 
               def exit_rest(**)
                 fatigue_store.model.exit_recovery
-                log.info('[fatigue] exited recovery mode')
+                log.info { "action=exit_rest energy=#{fatigue_store.model.energy.round(3)}" }
                 { success: true, energy: fatigue_store.model.energy.round(4), fatigue_level: fatigue_store.model.fatigue_level }
               end
 
               def energy_forecast(ticks: 50, **)
-                log.debug("[fatigue] forecasting #{ticks} ticks")
-                fatigue_store.energy_forecast(ticks: ticks)
+                result = fatigue_store.energy_forecast(ticks: ticks)
+                log.debug { "action=energy_forecast ticks=#{result[:forecast].size} ticks_to_rest=#{result[:ticks_to_rest]}" }
+                result
               end
 
               def fatigue_stats(**)
                 stats  = fatigue_store.session_stats
                 model  = fatigue_store.model
-                log.debug("[fatigue] stats: ticks=#{stats[:total_ticks]} burnout=#{stats[:burnout]}")
 
+                log.debug { "action=fatigue_stats ticks=#{stats[:total_ticks]} burnout=#{stats[:burnout]}" }
                 {
                   session:  stats,
                   history:  model.history.last(10),

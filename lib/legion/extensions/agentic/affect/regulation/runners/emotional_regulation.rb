@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Regulation
           module Runners
             module EmotionalRegulation
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -23,11 +26,11 @@ module Legion
                   strategy:          chosen
                 )
 
-                log.debug("[emotional_regulation] regulate: strategy=#{chosen} " \
-                          "magnitude=#{emotion_magnitude.round(2)} -> " \
-                          "#{result[:regulated_magnitude].round(2)} " \
-                          "cost=#{result[:cost].round(3)} success=#{result[:success]}")
-
+                log.warn { 'action=regulate_emotion status=skipped reason=unknown_strategy' } if result[:reason] == :unknown_strategy
+                log.debug do
+                  "action=regulate_emotion success=#{result[:success]} magnitude=#{result[:regulated_magnitude].round(3)} " \
+                    "cost=#{result[:cost].round(3)}"
+                end
                 { success: true }.merge(result)
               end
 
@@ -39,20 +42,21 @@ module Legion
                   context:           context
                 )
 
-                log.debug("[emotional_regulation] recommend: magnitude=#{emotion_magnitude.round(2)} " \
-                          "context=#{context} recommended=#{result[:recommended]}")
-
+                log.debug do
+                  "action=recommend_strategy magnitude=#{emotion_magnitude.round(3)} " \
+                    "recommended=#{result[:recommended]}"
+                end
                 { success: true }.merge(result)
               end
 
               # Per-tick skill decay — call from scheduler or tick actor.
               def update_emotional_regulation(**)
+                before = regulation_model.overall_regulation_ability
                 regulation_model.decay
                 ability = regulation_model.overall_regulation_ability
                 label   = regulation_model.regulation_label
 
-                log.debug("[emotional_regulation] decay tick: ability=#{ability.round(3)} label=#{label}")
-
+                log.debug { "action=update_emotional_regulation ability=#{ability.round(3)} label=#{label}" } if before != ability
                 { success: true, overall_ability: ability, regulation_label: label }
               end
 
@@ -62,8 +66,7 @@ module Legion
                   [strategy, regulation_model.skill_for(strategy)]
                 end
 
-                log.debug("[emotional_regulation] profile query: overall=#{regulation_model.overall_regulation_ability.round(3)}")
-
+                log.debug { "action=regulation_profile overall=#{regulation_model.overall_regulation_ability.round(3)}" }
                 {
                   success:      true,
                   skills:       profile,
@@ -76,7 +79,7 @@ module Legion
               # Return recent regulation events.
               def regulation_history(count: 20, **)
                 events = regulation_model.regulation_history.last(count)
-                log.debug("[emotional_regulation] history: requested=#{count} returned=#{events.size}")
+                log.debug { "action=regulation_history count=#{events.size}" }
                 { success: true, events: events, count: events.size }
               end
 
@@ -86,6 +89,7 @@ module Legion
                 total   = history.size
 
                 if total.zero?
+                  log.debug { 'action=emotional_regulation_stats events=0' }
                   return { success: true, total_events: 0, success_rate: 0.0,
                            average_cost: 0.0, strategy_breakdown: {},
                            overall_ability: regulation_model.overall_regulation_ability,
@@ -100,8 +104,7 @@ module Legion
                   [strategy, { count: events.size, successes: events.count { |e| e[:success] } }]
                 end
 
-                log.debug("[emotional_regulation] stats: total=#{total} success_rate=#{(successes.to_f / total).round(2)}")
-
+                log.debug { "action=emotional_regulation_stats events=#{total} successes=#{successes}" }
                 {
                   success:            true,
                   total_events:       total,

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.17] - 2026-12-22
+### Changed
+- Use native lazy logs to explain scoped valence scores, gut confidence, initiative pressure, regulation and outcome decisions. Report aggregate evidence counts without copying observations, identities, event text or goal IDs.
+- Distinguish unavailable, disabled, malformed and accepted reappraisals. Keep idle timers quiet and route handled runner exceptions through `handle_exception`.
+
 ## [0.1.16] - 2026-12-22
 ### Fixed
 - Measure domain familiarity from prior observations and the configured saturation count. The optional `domain_count:` input scores a caller's scoped history without reading or updating a shared baseline.

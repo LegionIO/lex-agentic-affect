@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
 require 'legion/extensions/agentic/affect/helpers/validation'
 
 module Legion
@@ -9,6 +10,7 @@ module Legion
         module Mood
           module Runners
             module Mood
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -17,8 +19,14 @@ module Legion
                 inputs = extract_mood_inputs(tick_results: tick)
                 mood_state.update(inputs) unless inputs.empty?
 
-                log.debug("[mood] #{mood_state.current_mood} (v=#{mood_state.valence.round(2)} " \
-                          "a=#{mood_state.arousal.round(2)} e=#{mood_state.energy.round(2)})")
+                if !inputs.empty?
+                  log.debug do
+                    "action=update_mood mood=#{mood_state.current_mood} valence=#{mood_state.valence.round(3)} " \
+                      "energy=#{mood_state.energy.round(3)}"
+                  end
+                elsif tick_results.is_a?(Hash) && tick_results.any?
+                  log.debug { 'action=update_mood status=skipped reason=no_usable_measurement' }
+                end
 
                 {
                   success:     true,
@@ -33,7 +41,7 @@ module Legion
               end
 
               def current_mood(**)
-                log.debug("[mood] query: #{mood_state.current_mood}")
+                log.debug { "action=current_mood mood=#{mood_state.current_mood}" }
                 mood_state.to_h
               end
 
@@ -41,8 +49,7 @@ module Legion
                 mods = mood_state.modulations
                 value = mods[parameter.to_sym]
 
-                log.debug("[mood] modulation: #{parameter}=#{value} (mood=#{mood_state.current_mood})")
-
+                log.debug { "action=mood_modulation found=#{!value.nil?} value=#{value || 0.0}" }
                 {
                   parameter:    parameter.to_sym,
                   modulation:   value || 0.0,
@@ -52,6 +59,7 @@ module Legion
 
               def mood_history(limit: 20, **)
                 history = mood_state.history.last(limit)
+                log.debug { "action=mood_history count=#{history.size}" }
                 {
                   entries: history.map { |h| { mood: h[:mood], valence: h[:valence], arousal: h[:arousal], at: h[:at] } },
                   trend:   mood_state.mood_trend(window: limit),
@@ -66,6 +74,7 @@ module Legion
 
                 dominant = mood_counts.max_by { |_, v| v }&.first
 
+                log.debug { "action=mood_stats ticks=#{mood_state.tick_counter} dominant=#{dominant}" }
                 {
                   current_mood:      mood_state.current_mood,
                   stability:         mood_state.stability,

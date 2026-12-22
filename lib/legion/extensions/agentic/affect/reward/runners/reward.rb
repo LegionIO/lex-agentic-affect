@@ -21,9 +21,12 @@ module Legion
               def compute_reward(tick_results: {}, **)
                 result = reward_store.process_tick(tick_results)
 
-                log.debug("[reward] reward=#{result[:reward]} rpe=#{result[:rpe]} " \
-                          "class=#{result[:rpe_class]} learning=#{result[:learning_signal]}")
-
+                if tick_results.any?
+                  log.debug do
+                    "action=compute_reward reward=#{result[:reward]} prediction_error=#{result[:rpe]} " \
+                      "learning=#{result[:learning_signal]}"
+                  end
+                end
                 result
               end
 
@@ -31,22 +34,23 @@ module Legion
                 sig = reward_store.signal
                 health = reward_store.health_assessment
 
-                log.debug("[reward] status: avg=#{sig.running_average.round(3)} " \
-                          "predicted=#{sig.predicted_reward.round(3)} health=#{health[:status]}")
-
+                log.debug do
+                  "action=reward_status average=#{sig.running_average.round(3)} predicted=#{sig.predicted_reward.round(3)} " \
+                    "health=#{health[:status]}"
+                end
                 sig.to_h.merge(health: health)
               end
 
               def reward_for(domain:, **)
                 report = reward_store.domain_report(domain)
-                log.debug("[reward] domain=#{domain} avg=#{report[:average].round(3)} trend=#{report[:trend]}")
+                log.debug { "action=reward_for average=#{report[:average].round(3)} trend=#{report[:trend]}" }
                 report
               end
 
               def reward_history(limit: Legion::Extensions::Agentic::Affect.settings[:reward][:recent_limit], **)
                 recent = reward_store.signal.recent_rewards(limit)
-                log.debug("[reward] history: #{recent.size} entries")
 
+                log.debug { "action=reward_history count=#{recent.size}" }
                 {
                   history:           recent,
                   total:             reward_store.signal.history.size,
@@ -56,8 +60,8 @@ module Legion
 
               def domain_rewards(**)
                 averages = reward_store.all_domain_averages
-                log.debug("[reward] domains: #{averages.size} tracked")
 
+                log.debug { "action=domain_rewards domains=#{averages.size}" }
                 {
                   domains:      averages,
                   domain_count: averages.size,
@@ -70,8 +74,7 @@ module Legion
                 sig = reward_store.signal
                 health = reward_store.health_assessment
 
-                log.debug('[reward] stats')
-
+                log.debug { "action=reward_stats ticks=#{sig.tick_count} health=#{health[:status]}" }
                 {
                   running_average:   sig.running_average.round(4),
                   predicted_reward:  sig.predicted_reward.round(4),

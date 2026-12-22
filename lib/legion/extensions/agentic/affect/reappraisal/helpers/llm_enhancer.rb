@@ -43,13 +43,28 @@ module Legion
                 raise ArgumentError, 'agentic.affect must be a hash' unless affect.is_a?(Hash)
 
                 options = affect[:reappraisal]
-                return unless inference_available?(options: options)
+                unless inference_available?(options: options)
+                  reason = options[:llm_enabled] ? :provider_unavailable : :disabled
+                  log.debug { "action=generate_reappraisal status=skipped reason=#{reason}" }
+                  return
+                end
 
                 event = { event_content: event_content, initial_appraisal: initial_appraisal,
                           strategy: strategy, valence: valence, intensity: intensity }
+                log.debug { "action=generate_reappraisal status=requested max_tokens=#{options[:max_tokens]}" }
                 result = request(event: event, max_tokens: options[:max_tokens])
-                return unless result in { valid: true, data: { new_appraisal: String => text, **nil } }
-                return if text.strip.empty?
+                return if result.nil?
+
+                unless result in { valid: true, data: { new_appraisal: String => text, **nil } }
+                  log.warn { 'action=generate_reappraisal status=skipped reason=invalid_response' }
+                  return
+                end
+                if text.strip.empty?
+                  log.warn { 'action=generate_reappraisal status=skipped reason=empty_appraisal' }
+                  return
+                end
+
+                log.debug { 'action=generate_reappraisal status=accepted' }
 
                 { new_appraisal: text.strip }
               rescue IOError, SystemCallError, Timeout::Error => e

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Empathy
           module Runners
             module Empathy
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -18,17 +21,14 @@ module Legion
                   obs[:identity].to_s
                 end
 
-                log.debug("[empathy] human_observations: count=#{identities.size} " \
-                          "identities=#{identities.join(',')}")
-
+                log.debug { "action=observe_human_observations count=#{identities.size}" }
                 { observed: identities.size, identities: identities }
               end
 
               def observe_agent(agent_id:, observation: {}, **)
                 model = model_store.update(agent_id, observation)
-                log.debug("[empathy] observed: agent=#{agent_id} emotion=#{model.emotional_state} " \
-                          "cooperation=#{model.cooperation_stance}")
 
+                log.debug { "action=observe_agent confidence=#{model.confidence_level}" }
                 {
                   agent_id:           agent_id,
                   emotional_state:    model.emotional_state,
@@ -42,18 +42,20 @@ module Legion
                 prediction = model_store.predict(agent_id, scenario)
 
                 if prediction
-                  log.debug("[empathy] prediction: agent=#{agent_id} response=#{prediction[:likely_response]} " \
-                            "confidence=#{prediction[:confidence].round(2)}")
+                  log.debug { "action=predict_reaction confidence=#{prediction[:confidence].round(3)}" }
                   prediction
                 else
-                  log.debug("[empathy] no model for agent=#{agent_id}")
+                  log.debug { 'action=predict_reaction status=skipped reason=no_model' }
                   { error: :no_model, agent_id: agent_id }
                 end
               end
 
               def record_outcome(agent_id:, prediction_id:, actual_response:, accurate:, **)
                 model = model_store.get(agent_id)
-                return { error: :no_model } unless model
+                unless model
+                  log.debug { 'action=record_outcome status=skipped reason=no_model' }
+                  return { error: :no_model }
+                end
 
                 result = model.record_prediction_outcome(
                   prediction_id:   prediction_id,
@@ -62,21 +64,24 @@ module Legion
                 )
 
                 if result.nil?
+                  log.debug { 'action=record_outcome status=skipped reason=prediction_not_found' }
                   { error: :prediction_not_found }
                 else
-                  log.info("[empathy] outcome recorded: agent=#{agent_id} accurate=#{accurate} " \
-                           "accuracy=#{model.prediction_accuracy&.round(2)}")
+                  log.info { "action=record_outcome accuracy=#{model.prediction_accuracy&.round(3)}" }
                   { agent_id: agent_id, accurate: accurate, current_accuracy: model.prediction_accuracy }
                 end
               end
 
               def perspective_take(agent_id:, **)
                 model = model_store.get(agent_id)
-                return { error: :no_model, agent_id: agent_id } unless model
+                unless model
+                  log.debug { 'action=perspective_take status=skipped reason=no_model' }
+                  return { error: :no_model, agent_id: agent_id }
+                end
 
                 narrative = build_perspective_narrative(model)
-                log.debug("[empathy] perspective: agent=#{agent_id}")
 
+                log.debug { "action=perspective_take goal_observed=#{!model.believed_goal.nil?}" }
                 {
                   agent_id:  agent_id,
                   narrative: narrative,
@@ -90,9 +95,10 @@ module Legion
                 competitive = model_store.by_cooperation(:competitive).size
                 stressed = model_store.by_emotion(:stressed).size + model_store.by_emotion(:frustrated).size
 
-                log.debug("[empathy] landscape: agents=#{models.size} cooperative=#{cooperative} " \
-                          "competitive=#{competitive} stressed=#{stressed}")
-
+                log.debug do
+                  "action=social_landscape agents=#{models.size} cooperative=#{cooperative} " \
+                    "competitive=#{competitive} stressed=#{stressed}"
+                end
                 {
                   tracked_agents:    models.size,
                   cooperative_count: cooperative,
@@ -107,7 +113,7 @@ module Legion
               def decay_models(**)
                 decayed = model_store.decay_all
                 removed = model_store.remove_stale
-                log.debug("[empathy] decay: updated=#{decayed} stale_removed=#{removed}")
+                log.debug { "action=decay_models updated=#{decayed} stale_removed=#{removed}" } if decayed.positive? || removed.positive?
                 { decayed: decayed, stale_removed: removed }
               end
 
@@ -115,6 +121,7 @@ module Legion
                 models = model_store.all_models
                 accuracies = models.filter_map(&:prediction_accuracy)
 
+                log.debug { "action=empathy_stats agents=#{models.size} calibrated=#{accuracies.size}" }
                 {
                   tracked_agents:      model_store.size,
                   total_predictions:   models.sum { |m| m.predictions.size },

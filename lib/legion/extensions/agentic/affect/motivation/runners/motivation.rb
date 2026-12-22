@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Motivation
           module Runners
             module Motivation
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -16,10 +19,12 @@ module Legion
                 burnout = motivation_store.burnout_check
                 mode    = motivation_store.drive_state.current_mode
 
-                log.debug("[motivation] mode=#{mode} " \
-                          "overall=#{motivation_store.drive_state.overall_level.round(3)} " \
-                          "amotivated=#{motivation_store.drive_state.amotivated?}")
-
+                if tick_results.any?
+                  log.debug do
+                    "action=update_motivation mode=#{mode} burnout=#{burnout[:burnout]} " \
+                      "overall=#{motivation_store.drive_state.overall_level.round(3)}"
+                  end
+                end
                 {
                   mode:              mode,
                   overall_level:     motivation_store.drive_state.overall_level.round(4),
@@ -32,12 +37,15 @@ module Legion
 
               def signal_drive(drive:, signal:, **)
                 drive_sym = drive.to_sym
-                return { success: false, error: "unknown drive: #{drive}" } unless Helpers::Constants::DRIVE_TYPES.include?(drive_sym)
+                unless Helpers::Constants::DRIVE_TYPES.include?(drive_sym)
+                  log.warn { 'action=signal_drive status=skipped reason=unknown_drive' }
+                  return { success: false, error: "unknown drive: #{drive}" }
+                end
 
                 motivation_store.drive_state.update_drive(drive_sym, signal.to_f)
                 level = motivation_store.drive_state.drive_level(drive_sym)
 
-                log.debug("[motivation] drive signal: #{drive_sym}=#{level.round(3)}")
+                log.debug { "action=signal_drive drive=#{drive_sym} level=#{level.round(3)}" }
                 { success: true, drive: drive_sym, level: level.round(4) }
               end
 
@@ -47,29 +55,34 @@ module Legion
 
                 if result
                   energy = motivation_store.goal_energy(goal_id)
-                  log.info("[motivation] committed goal=#{goal_id} energy=#{energy.round(3)}")
+                  log.info { "action=commit_to_goal energy=#{energy.round(3)}" }
                   { success: true, goal_id: goal_id, energy: energy.round(4) }
                 else
-                  log.warn("[motivation] commit_goal rejected: no valid drives for #{goal_id}")
+                  log.warn { 'action=commit_to_goal status=skipped reason=no_valid_drives' }
                   { success: false, error: 'no valid drives provided' }
                 end
               end
 
               def release_goal(goal_id:, **)
+                pending = motivation_store.goal_motivations.key?(goal_id)
                 motivation_store.release_goal(goal_id)
-                log.debug("[motivation] released goal=#{goal_id}")
+                if pending
+                  log.info { "action=release_goal remaining=#{motivation_store.goal_motivations.size}" }
+                else
+                  log.debug { 'action=release_goal status=skipped reason=not_committed' }
+                end
                 { success: true, goal_id: goal_id }
               end
 
               def motivation_for(goal_id:, **)
                 energy = motivation_store.goal_energy(goal_id)
-                log.debug("[motivation] motivation_for goal=#{goal_id} energy=#{energy.round(3)}")
+                log.debug { "action=motivation_for energy=#{energy.round(3)}" }
                 { goal_id: goal_id, energy: energy.round(4) }
               end
 
               def most_motivated_goal(**)
                 result = motivation_store.most_motivated_goal
-                log.debug("[motivation] most_motivated_goal=#{result&.fetch(:goal_id, nil)}")
+                log.debug { "action=most_motivated_goal found=#{!result.nil?} energy=#{result&.fetch(:energy, 0.0) || 0.0}" }
                 result || { goal_id: nil, energy: 0.0, drives: [] }
               end
 
@@ -78,7 +91,7 @@ module Legion
                   { level: d[:level].round(4), satisfied: d[:satisfied] }
                 end
 
-                log.debug('[motivation] drive_status')
+                log.debug { "action=drive_status drives=#{drives.size} mode=#{motivation_store.drive_state.current_mode}" }
                 {
                   drives:  drives,
                   mode:    motivation_store.drive_state.current_mode,
@@ -87,8 +100,9 @@ module Legion
               end
 
               def motivation_stats(**)
-                log.debug('[motivation] stats')
-                motivation_store.stats
+                stats = motivation_store.stats
+                log.debug { "action=motivation_stats goals=#{stats[:goal_count]} mode=#{stats[:current_mode]}" }
+                stats
               end
 
               private
