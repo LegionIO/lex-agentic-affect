@@ -2,6 +2,7 @@
 
 ## [0.1.17] - 2026-12-22
 ### Changed
+- Emit one native `log.unknown` marker immediately before each structured reappraisal request. Include the input and system byte counts and configured output budget. Skipped calls emit no marker.
 - Use native lazy logs to explain scoped valence scores, gut confidence, initiative pressure, regulation and outcome decisions. Report aggregate evidence counts without copying observations, identities, event text or goal IDs.
 - Distinguish unavailable, disabled, malformed and accepted reappraisals. Keep idle timers quiet and route handled runner exceptions through `handle_exception`.
 

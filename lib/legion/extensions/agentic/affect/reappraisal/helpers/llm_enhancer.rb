@@ -51,7 +51,6 @@ module Legion
 
                 event = { event_content: event_content, initial_appraisal: initial_appraisal,
                           strategy: strategy, valence: valence, intensity: intensity }
-                log.debug { "action=generate_reappraisal status=requested max_tokens=#{options[:max_tokens]}" }
                 result = request(event: event, max_tokens: options[:max_tokens])
                 return if result.nil?
 
@@ -95,9 +94,15 @@ module Legion
               def request(event:, max_tokens:, **)
                 # Service calls retain policy, audit and metering but skip GAIA advisory.
                 # Debate is a separate source of nested inference.
-                Object.new.extend(Legion::LLM::Helper).llm_structured(
-                  messages: [{ role: :user, content: json_dump(event) }],
-                  system: SYSTEM_PROMPT, schema: response_schema, caller: caller_metadata,
+                helper = Object.new.extend(Legion::LLM::Helper)
+                content = json_dump(event)
+                schema = response_schema
+                metadata = caller_metadata
+                log.unknown('action=gaia_llm_call source=lex-agentic-affect operation=generate_reappraisal api=structured ' \
+                            "input_bytes=#{content.bytesize} system_bytes=#{SYSTEM_PROMPT.bytesize} max_tokens=#{max_tokens}")
+                helper.llm_structured(
+                  messages: [{ role: :user, content: content }],
+                  system: SYSTEM_PROMPT, schema: schema, caller: metadata,
                   max_tokens: max_tokens, tools: [], tool_choice: { mode: :none }, debate: false
                 )
               rescue IOError, SystemCallError, Timeout::Error, Legion::JSON::ParseError, Legion::LLM::LLMError => e
