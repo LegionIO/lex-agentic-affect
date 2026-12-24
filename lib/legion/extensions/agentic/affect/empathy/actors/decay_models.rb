@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require 'legion/extensions/actors/every'
+require 'legion/extensions/agentic/affect/settings'
+require 'legion/extensions/agentic/affect/helpers/validation'
 
 module Legion
   module Extensions
@@ -17,8 +19,10 @@ module Legion
                 'decay_models'
               end
 
-              def time
-                300
+              def time(**)
+                seconds = Legion::Extensions::Agentic::Affect.settings[:empathy][:interval_seconds]
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.positive_integer!(value: seconds, path: 'empathy.interval_seconds')
+                seconds
               end
 
               def run_now?

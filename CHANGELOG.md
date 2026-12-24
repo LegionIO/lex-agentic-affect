@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.18] - 2026-12-24
+
+### Fixed
+- Read the Empathy, Interoception, Regulation and Somatic Marker intervals from Legion Settings. Keep the original 300, 60, 60 and 30 second defaults and reject invalid intervals before scheduling.
+
 ## [0.1.17] - 2026-12-22
 ### Changed
 - Emit one native `log.unknown` marker immediately before each structured reappraisal request. Include the input and system byte counts and configured output budget. Skipped calls emit no marker.

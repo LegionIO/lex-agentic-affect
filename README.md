@@ -5,7 +5,7 @@ Domain consolidation gem for emotion, affect, and motivational processing. Bundl
 ## Overview
 
 **Gem**: `lex-agentic-affect`
-**Version**: 0.1.17
+**Version**: 0.1.18
 **Namespace**: `Legion::Extensions::Agentic::Affect`
 
 ## Sub-Modules
@@ -33,8 +33,9 @@ Domain consolidation gem for emotion, affect, and motivational processing. Bundl
 ## Actors
 
 The table lists default intervals. Under `extensions.agentic.affect`, configure
-`interval_seconds` for `emotion.momentum`, `reappraisal`, `fatigue`, `flow`,
-`mood` and `resilience`. The host reads positive whole seconds at timer startup.
+`interval_seconds` for `emotion.momentum`, `empathy`, `fatigue`, `flow`,
+`interoception`, `mood`, `reappraisal`, `regulation`, `resilience` and
+`somatic_marker`. The host reads positive whole seconds at timer startup.
 
 | Actor | Interval | What It Does |
 |-------|----------|--------------|
