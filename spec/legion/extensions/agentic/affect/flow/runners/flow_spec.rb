@@ -96,6 +96,13 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Flow::Runners::Flow do
         expect(client.flow_effects[:effects][:performance_boost]).to eq(1.0)
       end
 
+      it 'does not classify a failed nested phase as a successful flow tick' do
+        tick = { prediction_engine: { error: { critical: true }, rolling_accuracy: 0.5 } }
+        result = client.update_flow(tick_results: tick)
+        expect(result).to include(status: :skipped, in_flow: false, score: 0.0)
+        expect(client.flow_history[:total]).to eq(0)
+      end
+
       it 'records a real interruption without first claiming a successful flow tick' do
         result = client.update_flow(tick_results: tick_results.merge(trust: { violation: true }))
         expect(result).to include(status: :completed, state: :disrupted, score: 0.0, in_flow: false)

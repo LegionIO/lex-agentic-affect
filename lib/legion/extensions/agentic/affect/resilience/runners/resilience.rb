@@ -13,9 +13,10 @@ module Legion
               include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
+              include Legion::Extensions::Agentic::Affect::Helpers::Validation
 
               def update_resilience(tick_results: {}, **)
-                tick = Legion::Extensions::Agentic::Affect::Helpers::Validation.measured_tick(values: tick_results)
+                tick = affect_measured_tick(values: tick_results)
                 measured = measured_resilience?(tick_results: tick)
                 detect_adversities(tick) if measured
                 active = adversity_tracker.active_adversities.any?
@@ -126,7 +127,7 @@ module Legion
                   tick_results.dig(:fatigue, :energy), tick_results.dig(:emotional_evaluation, :arousal)
                 ]
                 [true, false].include?(tick_results.dig(:trust, :violation)) ||
-                  scores.any? { |value| Legion::Extensions::Agentic::Affect::Helpers::Validation.measured?(value: value) }
+                  scores.any? { |value| affect_measurement?(value: value) }
               end
 
               def detect_adversities(tick_results)

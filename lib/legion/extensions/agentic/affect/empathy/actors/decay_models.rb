@@ -19,8 +19,8 @@ module Legion
                 'decay_models'
               end
 
-              def time(**)
-                seconds = Legion::Extensions::Agentic::Affect.settings[:empathy][:interval_seconds]
+              def time
+                seconds = settings[:interval_seconds]
                 Legion::Extensions::Agentic::Affect::Helpers::Validation.positive_integer!(value: seconds, path: 'empathy.interval_seconds')
                 seconds
               end

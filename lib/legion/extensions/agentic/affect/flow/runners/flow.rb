@@ -13,9 +13,10 @@ module Legion
               include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
+              include Legion::Extensions::Agentic::Affect::Helpers::Validation
 
               def update_flow(tick_results: {}, **)
-                tick = Legion::Extensions::Agentic::Affect::Helpers::Validation.measured_tick(values: tick_results)
+                tick = affect_measured_tick(values: tick_results)
                 measured = measured_flow?(tick_results: tick)
                 breakers = detect_flow_breakers(tick)
                 if measured || breakers.any?
@@ -94,7 +95,7 @@ module Legion
                   tick_results.dig(:action_selection, :complexity), tick_results.dig(:memory_retrieval, :avg_strength),
                   tick_results.dig(:habit, :automation_level)
                 ].compact
-                scores.any? && scores.all? { |value| Legion::Extensions::Agentic::Affect::Helpers::Validation.fraction?(value: value) }
+                scores.any? && scores.all? { |value| affect_fraction?(value: value) }
               end
 
               def extract_challenge(tick_results)

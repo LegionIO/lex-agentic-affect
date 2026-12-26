@@ -23,8 +23,8 @@ module Legion
                 'update_emotional_regulation'
               end
 
-              def time(**)
-                seconds = Legion::Extensions::Agentic::Affect.settings[:regulation][:interval_seconds]
+              def time
+                seconds = settings[:interval_seconds]
                 Legion::Extensions::Agentic::Affect::Helpers::Validation.positive_integer!(value: seconds, path: 'regulation.interval_seconds')
                 seconds
               end

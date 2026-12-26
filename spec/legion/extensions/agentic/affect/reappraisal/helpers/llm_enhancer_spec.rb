@@ -69,8 +69,9 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnh
       input = event.merge(event_content: '復旧の確認')
       content = Legion::JSON.dump(input)
       expect(content.bytesize).to be > content.length
+      system_bytes = Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnhancer::SYSTEM_PROMPT.bytesize
       marker = 'action=gaia_llm_call source=lex-agentic-affect operation=generate_reappraisal api=structured ' \
-               "input_bytes=#{content.bytesize} system_bytes=#{described_class::SYSTEM_PROMPT.bytesize} max_tokens=80"
+               "input_bytes=#{content.bytesize} system_bytes=#{system_bytes} max_tokens=80"
       expect(enhancer.log).to receive(:unknown).with(marker).once.ordered
       expect(client).to receive(:structured).once.ordered do |messages:, **|
         expect(messages).to eq([{ role: :user, content: content }])

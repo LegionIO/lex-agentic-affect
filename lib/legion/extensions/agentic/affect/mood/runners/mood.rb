@@ -13,9 +13,10 @@ module Legion
               include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
+              include Legion::Extensions::Agentic::Affect::Helpers::Validation
 
               def update_mood(tick_results: {}, **)
-                tick = Legion::Extensions::Agentic::Affect::Helpers::Validation.measured_tick(values: tick_results, fields: %i[elapsed budget])
+                tick = affect_measured_tick(values: tick_results, fields: %i[elapsed budget])
                 inputs = extract_mood_inputs(tick_results: tick)
                 mood_state.update(inputs) unless inputs.empty?
 
@@ -98,11 +99,11 @@ module Legion
                 if emotion.is_a?(Hash)
                   inputs[:valence] = normalize_emotional_valence(emotion: emotion)
                   arousal = emotion[:arousal] || emotion[:magnitude]
-                  inputs[:arousal] = arousal if Legion::Extensions::Agentic::Affect::Helpers::Validation.measured?(value: arousal)
+                  inputs[:arousal] = arousal if affect_measurement?(value: arousal)
                 end
 
                 load, budget = tick_results.values_at(:elapsed, :budget)
-                if [load, budget].all? { |value| Legion::Extensions::Agentic::Affect::Helpers::Validation.measured?(value: value) } && budget.positive?
+                if [load, budget].all? { |value| affect_measurement?(value: value) } && budget.positive?
                   inputs[:energy] = (1.0 - load.fdiv(budget)).clamp(0.0, 1.0)
                 end
                 inputs.compact
@@ -111,11 +112,11 @@ module Legion
               def normalize_emotional_valence(emotion:, **)
                 dims = emotion[:valence]
                 dimensions = dims.values_at(:importance, :familiarity, :urgency, :novelty) if dims.is_a?(Hash)
-                if dimensions&.all? { |value| Legion::Extensions::Agentic::Affect::Helpers::Validation.fraction?(value: value) }
+                if dimensions&.all? { |value| affect_fraction?(value: value) }
                   positive = dims[:importance] + dims[:familiarity]
                   negative = dims[:urgency] + dims[:novelty]
                   ((positive - negative + 1.0) / 2.0).clamp(0.0, 1.0)
-                elsif Legion::Extensions::Agentic::Affect::Helpers::Validation.measured?(value: emotion[:magnitude])
+                elsif affect_measurement?(value: emotion[:magnitude])
                   (emotion[:magnitude] + 0.5).clamp(0.0, 1.0)
                 end
               end

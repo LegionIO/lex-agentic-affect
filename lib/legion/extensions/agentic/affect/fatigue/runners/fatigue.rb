@@ -13,13 +13,14 @@ module Legion
               include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
+              include Legion::Extensions::Agentic::Affect::Helpers::Validation
 
               def update_fatigue(tick_results: {}, **)
-                tick = Legion::Extensions::Agentic::Affect::Helpers::Validation.measured_tick(
+                tick = affect_measured_tick(
                   values: tick_results, fields: %i[cognitive_load emotional_arousal mode]
                 )
                 readings = tick.slice(:cognitive_load, :emotional_arousal).select do |_, value|
-                  Legion::Extensions::Agentic::Affect::Helpers::Validation.fraction?(value: value)
+                  affect_fraction?(value: value)
                 end
                 resting = tick[:mode] == :resting || !fatigue_store.model.recovery_mode.nil?
                 measured = resting || !readings.empty?

@@ -13,27 +13,38 @@ module Legion
 
             # An idle timer has no observations. When a caller supplies phase
             # results, retain only complete measurements from that tick.
-            def measured_tick(values:, fields: [], **)
-              return {} unless completed?(values: values)
+            def affect_measured_tick(values:, fields: [], **)
+              return {} unless affect_tick_completed?(values: values)
 
-              values.select { |key, phase| fields.include?(key) || completed?(values: phase) }
+              values.select { |key, phase| fields.include?(key) || affect_phase_completed?(values: phase) }
             end
+            private_class_method :affect_measured_tick
 
-            def completed?(values:, **)
+            # The tick's own top-level error report is the Flow breaker's input,
+            # so a critical error keeps the tick usable even without measurements.
+            def affect_tick_completed?(values:, **)
               return false unless values.is_a?(Hash) && values[:success] != false && values[:meaningful] != false
               return false if values[:deferred] || values[:skipped] || values[:skip]
               return false if values[:error] && !(values[:error].is_a?(Hash) && values[:error].key?(:critical))
 
               !values.key?(:status) || %w[completed task.completed success ok].include?(values[:status].to_s)
             end
-            private_class_method :completed?
+            private_class_method :affect_tick_completed?
 
-            def measured?(value:, **)
+            # A nested phase that reported an error failed; its other values are stale.
+            def affect_phase_completed?(values:, **)
+              return false if values.is_a?(Hash) && values[:error]
+
+              affect_tick_completed?(values: values)
+            end
+            private_class_method :affect_phase_completed?
+
+            def affect_measurement?(value:, **)
               value.is_a?(Numeric) && value.real? && value.finite? && !value.negative?
             end
 
-            def fraction?(value:, **)
-              measured?(value: value) && value <= 1
+            def affect_fraction?(value:, **)
+              affect_measurement?(value: value) && value <= 1
             end
 
             def valence!(values:, **)
@@ -126,7 +137,7 @@ module Legion
             end
 
             def fraction!(value:, path:, **)
-              return if fraction?(value: value)
+              return if affect_fraction?(value: value)
 
               raise ArgumentError, "#{path} must be a finite number between 0 and 1"
             end

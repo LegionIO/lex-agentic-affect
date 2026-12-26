@@ -19,8 +19,8 @@ module Legion
                 'update_interoception'
               end
 
-              def time(**)
-                seconds = Legion::Extensions::Agentic::Affect.settings[:interoception][:interval_seconds]
+              def time
+                seconds = settings[:interval_seconds]
                 Legion::Extensions::Agentic::Affect::Helpers::Validation.positive_integer!(value: seconds, path: 'interoception.interval_seconds')
                 seconds
               end

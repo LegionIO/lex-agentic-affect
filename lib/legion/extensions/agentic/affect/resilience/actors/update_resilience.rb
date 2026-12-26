@@ -15,12 +15,12 @@ module Legion
                 Legion::Extensions::Agentic::Affect::Resilience::Runners::Resilience
               end
 
-              def function
+              def function(**)
                 :update_resilience
               end
 
               def time
-                interval = Legion::Extensions::Agentic::Affect.settings[:resilience][:interval_seconds]
+                interval = settings[:interval_seconds]
                 Legion::Extensions::Agentic::Affect::Helpers::Validation.positive_integer!(value: interval, path: 'resilience.interval_seconds')
                 interval
               end

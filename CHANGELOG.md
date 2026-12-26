@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.19] - 2026-12-26
+
+### Fixed
+- Reject failed nested phases when filtering affect measurements, while preserving the top-level critical-error breaker report.
+- Read all Affect timer intervals through each actor's injected settings receiver.
+- Accept additive keywords on native Fatigue, Flow, Mood and Resilience actor selectors.
+- Use concern-prefixed measurement helpers directly from the affected runners.
+
+### Changed
+- Use plain zero-argument `time` declarations for the decay actors.
+
 ## [0.1.18] - 2026-12-24
 
 ### Fixed

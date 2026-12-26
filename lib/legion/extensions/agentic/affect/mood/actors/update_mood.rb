@@ -15,12 +15,12 @@ module Legion
                 Legion::Extensions::Agentic::Affect::Mood::Runners::Mood
               end
 
-              def function
+              def function(**)
                 :update_mood
               end
 
               def time
-                interval = Legion::Extensions::Agentic::Affect.settings[:mood][:interval_seconds]
+                interval = settings[:interval_seconds]
                 Legion::Extensions::Agentic::Affect::Helpers::Validation.positive_integer!(value: interval, path: 'mood.interval_seconds')
                 interval
               end

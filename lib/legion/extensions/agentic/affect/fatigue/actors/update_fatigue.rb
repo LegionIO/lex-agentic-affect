@@ -15,12 +15,12 @@ module Legion
                 Legion::Extensions::Agentic::Affect::Fatigue::Runners::Fatigue
               end
 
-              def function
+              def function(**)
                 :update_fatigue
               end
 
               def time
-                interval = Legion::Extensions::Agentic::Affect.settings[:fatigue][:interval_seconds]
+                interval = settings[:interval_seconds]
                 Legion::Extensions::Agentic::Affect::Helpers::Validation.positive_integer!(value: interval, path: 'fatigue.interval_seconds')
                 interval
               end

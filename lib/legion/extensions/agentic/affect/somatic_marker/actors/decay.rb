@@ -19,8 +19,8 @@ module Legion
                 'update_somatic_markers'
               end
 
-              def time(**)
-                seconds = Legion::Extensions::Agentic::Affect.settings[:somatic_marker][:interval_seconds]
+              def time
+                seconds = settings[:interval_seconds]
                 Legion::Extensions::Agentic::Affect::Helpers::Validation.positive_integer!(value: seconds, path: 'somatic_marker.interval_seconds')
                 seconds
               end
