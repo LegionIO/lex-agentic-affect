@@ -4,7 +4,7 @@ module Legion
   module Extensions
     module Agentic
       module Affect
-        VERSION = '0.1.15'
+        VERSION = '0.1.19'
       end
     end
   end

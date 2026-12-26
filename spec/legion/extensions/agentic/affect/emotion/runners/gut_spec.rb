@@ -7,6 +7,7 @@ require 'legion/extensions/agentic/affect/emotion/client'
 RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Gut do
   let(:client) { Legion::Extensions::Agentic::Affect::Emotion::Client.new }
   let(:valence_mod) { Legion::Extensions::Agentic::Affect::Emotion::Helpers::Valence }
+  let(:support) { [{ event_id: 'first', direction: :support }, { event_id: 'second', direction: 'support' }] }
 
   describe '#gut_instinct' do
     it 'loads its baseline, valence and momentum when required without a client' do
@@ -23,9 +24,8 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Gut do
     end
 
     it 'returns neutral for empty valences' do
-      result = client.gut_instinct(valences: [])
-      expect(result[:signal]).to eq(:neutral)
-      expect(result[:confidence]).to eq(0.0)
+      result = client.gut_instinct(valences: [], memory_signals: support)
+      expect(result).to include(signal: :neutral, confidence: 0.0, reliable: false, basis: :insufficient_data)
     end
 
     it 'returns alarm for high urgency + importance' do
@@ -46,11 +46,51 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Gut do
       expect(result[:signal]).to eq(:calm)
     end
 
-    it 'includes confidence and reliability' do
+    it 'cannot mistake valence agreement or unknown memory entries for independent observations' do
       v = valence_mod.new_valence(urgency: 0.5)
-      result = client.gut_instinct(valences: [v], memory_signals: [1, 2, 3])
-      expect(result).to have_key(:confidence)
-      expect(result).to have_key(:reliable)
+      malformed = [1, nil, { event_id: 'third' }, { event_id: ' ', direction: :support },
+                   { event_id: 'fourth', direction: :maybe }, { event_id: 'fifth', direction: :support, verified: false }]
+      [nil, [], malformed, Array.new(10, 1)].each do |evidence|
+        result = client.gut_instinct(valences: [v, v], memory_signals: evidence, confidence_threshold: 0)
+        expect(result).to include(basis: :insufficient_data, confidence: 0.0, reliable: false, support_count: 0, contradiction_count: 0)
+      end
+      expect(client.gut_instinct(valences: [v])).to include(confidence: 0.0, reliable: false)
+    end
+
+    it 'counts independent events once and discards a conflicting event in either order' do
+      valences = [valence_mod.new_valence(urgency: 0.5)]
+      duplicate = support.first.merge(direction: 'support')
+      repeated = [*support, duplicate, *Array.new(20, support.first)]
+      expect(client.gut_instinct(valences: valences, memory_signals: repeated)).to include(
+        basis: :corroborated, reliable: true, support_count: 2, contradiction_count: 0
+      )
+      ambiguous = [*repeated, support.first.merge(direction: :contradict)]
+      [ambiguous, ambiguous.reverse, Array.new(10, duplicate)].each do |rows|
+        result = client.gut_instinct(valences: valences, memory_signals: rows, confidence_threshold: 0)
+        expect(result).to include(confidence: 0.0, reliable: false, support_count: 1, contradiction_count: 0)
+      end
+    end
+
+    it 'reduces confidence on contrary evidence and never treats a tie as reliable' do
+      valences = [valence_mod.new_valence(urgency: 0.5)]
+      backed = client.gut_instinct(valences: valences, memory_signals: support)
+      expect(backed[:confidence]).to be_within(0.0001).of(0.68)
+      conflict = support + [{ event_id: 'third', direction: 'contradict' }]
+      mixed = client.gut_instinct(valences: valences, memory_signals: conflict)
+      expect(mixed).to include(reliable: false, basis: :conflicting_evidence, support_count: 2, contradiction_count: 1)
+      expect(mixed[:confidence]).to be_within(0.0001).of(0.68 / 3)
+      tied = conflict + [{ event_id: 'fourth', direction: :contradict }]
+      expect(client.gut_instinct(valences: valences, memory_signals: tied, confidence_threshold: 0)).to include(
+        reliable: false, confidence: 0.0, support_count: 2, contradiction_count: 2
+      )
+    end
+
+    it 'applies a stricter minimum only in the configured scope' do
+      valences = [valence_mod.new_valence(urgency: 0.5)]
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { emotion: { gut: { min_support: 3 } } } } }) do
+        expect(client.gut_instinct(valences: valences, memory_signals: support)).to include(reliable: false, support_count: 2)
+      end
+      expect(client.gut_instinct(valences: valences, memory_signals: support)).to include(reliable: true, support_count: 2)
     end
 
     it 'uses one settings snapshot per call and lets an explicit threshold win' do
@@ -59,11 +99,12 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Gut do
       expect(Legion::Extensions::Agentic::Affect).to receive(:settings).exactly(3).times.and_call_original
       Legion::Settings.with_overlay(extensions: { agentic: { affect: config } }) do
         valences = [valence_mod.new_valence(urgency: 0.5)]
-        result = client.gut_instinct(valences: valences, memory_signals: [1, 2])
+        result = client.gut_instinct(valences: valences, memory_signals: support)
         expect(result[:confidence]).to be_within(0.0001).of(0.6)
         expect(result[:reliable]).to be(false)
-        expect(client.gut_instinct(valences: valences, memory_signals: [1, 2], confidence_threshold: 0.5)[:reliable]).to be(true)
-        expect(client.gut_instinct(valences: valences, memory_signals: Array.new(20))[:confidence]).to eq(1.0)
+        expect(client.gut_instinct(valences: valences, memory_signals: support, confidence_threshold: 0.5)[:reliable]).to be(true)
+        history = Array.new(20) { |i| { event_id: i.to_s, direction: :support } }
+        expect(client.gut_instinct(valences: valences, memory_signals: history)[:confidence]).to eq(1.0)
       end
     end
 
@@ -81,7 +122,7 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Gut do
 
     it 'rejects invalid weights, thresholds and divisors before momentum changes' do
       valences = [valence_mod.new_valence(urgency: 0.5)]
-      [{ memory_saturation: 0 }, { memory_saturation: 1.5 }, { confidence_threshold: Float::NAN },
+      [{ min_support: 1 }, { min_support: 2.5 }, { memory_saturation: 0 }, { memory_saturation: 1.5 }, { confidence_threshold: Float::NAN },
        { confidence_weights: { consensus: 1, evidence: 1 } }, { confidence_weights: { consensus: -0.1, evidence: 1.1 } },
        { thresholds: { calm_arousal: 0.9 } }, { thresholds: { explore_novelty: nil } }].each do |policy|
         Legion::Settings.with_overlay(extensions: { agentic: { affect: { emotion: { gut: policy } } } }) do
@@ -95,8 +136,8 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Gut do
     it 'increases confidence with more memory evidence' do
       v = valence_mod.new_valence(urgency: 0.5)
       low_evidence = client.gut_instinct(valences: [v], memory_signals: [])
-      high_evidence = client.gut_instinct(valences: [v], memory_signals: Array.new(10, 1))
-      expect(high_evidence[:confidence]).to be >= low_evidence[:confidence]
+      high_evidence = client.gut_instinct(valences: [v], memory_signals: support)
+      expect(high_evidence[:confidence]).to be > low_evidence[:confidence]
     end
   end
 

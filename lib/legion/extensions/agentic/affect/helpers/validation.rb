@@ -11,6 +11,42 @@ module Legion
           module Validation
             module_function
 
+            # An idle timer has no observations. When a caller supplies phase
+            # results, retain only complete measurements from that tick.
+            def affect_measured_tick(values:, fields: [], **)
+              return {} unless affect_tick_completed?(values: values)
+
+              values.select { |key, phase| fields.include?(key) || affect_phase_completed?(values: phase) }
+            end
+            private_class_method :affect_measured_tick
+
+            # The tick's own top-level error report is the Flow breaker's input,
+            # so a critical error keeps the tick usable even without measurements.
+            def affect_tick_completed?(values:, **)
+              return false unless values.is_a?(Hash) && values[:success] != false && values[:meaningful] != false
+              return false if values[:deferred] || values[:skipped] || values[:skip]
+              return false if values[:error] && !(values[:error].is_a?(Hash) && values[:error].key?(:critical))
+
+              !values.key?(:status) || %w[completed task.completed success ok].include?(values[:status].to_s)
+            end
+            private_class_method :affect_tick_completed?
+
+            # A nested phase that reported an error failed; its other values are stale.
+            def affect_phase_completed?(values:, **)
+              return false if values.is_a?(Hash) && values[:error]
+
+              affect_tick_completed?(values: values)
+            end
+            private_class_method :affect_phase_completed?
+
+            def affect_measurement?(value:, **)
+              value.is_a?(Numeric) && value.real? && value.finite? && !value.negative?
+            end
+
+            def affect_fraction?(value:, **)
+              affect_measurement?(value: value) && value <= 1
+            end
+
             def valence!(values:, **)
               raise ArgumentError, 'emotion.valence must be a hash' unless values.is_a?(Hash)
 
@@ -27,6 +63,9 @@ module Legion
 
             def gut!(values:, confidence_threshold:, **)
               raise ArgumentError, 'emotion.gut must be a hash' unless values.is_a?(Hash)
+              unless values[:min_support].is_a?(Integer) && values[:min_support] >= 2
+                raise ArgumentError, 'emotion.gut.min_support must be an integer of at least two'
+              end
 
               positive_integer!(value: values[:memory_saturation], path: 'emotion.gut.memory_saturation')
               weights!(values: values[:confidence_weights], fields: %i[consensus evidence], path: 'emotion.gut.confidence_weights')
@@ -98,7 +137,7 @@ module Legion
             end
 
             def fraction!(value:, path:, **)
-              return if value.is_a?(Numeric) && value.real? && value.finite? && value.between?(0, 1)
+              return if affect_fraction?(value: value)
 
               raise ArgumentError, "#{path} must be a finite number between 0 and 1"
             end

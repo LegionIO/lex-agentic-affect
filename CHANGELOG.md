@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.1.19] - 2026-12-26
+
+### Fixed
+- Reject failed nested phases when filtering affect measurements, while preserving the top-level critical-error breaker report.
+- Read all Affect timer intervals through each actor's injected settings receiver.
+- Accept additive keywords on native Fatigue, Flow, Mood and Resilience actor selectors.
+- Use concern-prefixed measurement helpers directly from the affected runners.
+
+### Changed
+- Use plain zero-argument `time` declarations for the decay actors.
+
+## [0.1.18] - 2026-12-24
+
+### Fixed
+- Read the Empathy, Interoception, Regulation and Somatic Marker intervals from Legion Settings. Keep the original 300, 60, 60 and 30 second defaults and reject invalid intervals before scheduling.
+
+## [0.1.17] - 2026-12-22
+### Changed
+- Emit one native `log.unknown` marker immediately before each structured reappraisal request. Include the input and system byte counts and configured output budget. Skipped calls emit no marker.
+- Use native lazy logs to explain scoped valence scores, gut confidence, initiative pressure, regulation and outcome decisions. Report aggregate evidence counts without copying observations, identities, event text or goal IDs.
+- Distinguish unavailable, disabled, malformed and accepted reappraisals. Keep idle timers quiet and route handled runner exceptions through `handle_exception`.
+
+## [0.1.16] - 2026-12-22
+### Fixed
+- Measure domain familiarity from prior observations and the configured saturation count. The optional `domain_count:` input scores a caller's scoped history without reading or updating a shared baseline.
+- Require independent supporting outcomes before reporting reliable gut confidence. Count repeated event IDs once, discard conflicting copies and reduce confidence for contrary outcomes. Existing calls still receive their descriptive signal and arousal.
+- Skip empty or failed measurements so idle timers cannot cause fatigue, fabricate flow or change mood and resilience. Preserve active rest and recovery. Record interruptions before counting flow and use fractional utilization for integer timing samples.
+- Dispatch Fatigue, Flow, Mood and Resilience updates through the normal runner with no task generation or relationship checks. Keep the existing intervals configurable under the respective `interval_seconds` settings.
+
+### Added
+- Configure `extensions.agentic.affect.emotion.gut.min_support` to require at least two distinct supporting events. The runner reports support and contradiction counts without exposing the identifiers.
+
 ## [0.1.15] - 2026-12-18
 ### Added
 - Add the stateless `Affect::Helpers::InitiativeDrive.call` helper. It replays a bounded history of confirmed human benefit and can favor clarification after an uncertain inference or unexpected rejection.

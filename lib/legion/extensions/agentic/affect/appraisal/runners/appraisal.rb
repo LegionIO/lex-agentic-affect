@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,80 +9,94 @@ module Legion
         module Appraisal
           module Runners
             module Appraisal
+              include Legion::Logging::Helper
               extend self
 
               def appraise_event(event:, primary:, secondary:, domain: nil, **)
-                log.debug("[lex-appraisal] appraise_event event=#{event} domain=#{domain}")
                 record = engine.appraise(event: event, primary: primary, secondary: secondary, domain: domain)
+                log.debug { "action=appraise_event intensity=#{record.intensity.round(3)} outcome=#{record.emotional_outcome}" }
                 { success: true, appraisal: record.to_h }
               rescue StandardError => e
-                log.error("[lex-appraisal] appraise_event error: #{e.message}")
+                handle_exception(e, level: :error, operation: :appraise_event)
                 { success: false, error: e.message }
               end
 
               def reappraise_event(appraisal_id:, new_primary:, new_secondary:, **)
-                log.debug("[lex-appraisal] reappraise_event id=#{appraisal_id}")
                 record = engine.reappraise(appraisal_id: appraisal_id, new_primary: new_primary,
                                            new_secondary: new_secondary)
-                return { success: false, error: 'appraisal not found' } unless record
+                unless record
+                  log.debug { 'action=reappraise_event status=skipped reason=appraisal_not_found' }
+                  return { success: false, error: 'appraisal not found' }
+                end
 
+                log.info { "action=reappraise_event intensity=#{record.intensity.round(3)} outcome=#{record.emotional_outcome}" }
                 { success: true, appraisal: record.to_h }
               rescue StandardError => e
-                log.error("[lex-appraisal] reappraise_event error: #{e.message}")
+                handle_exception(e, level: :error, operation: :reappraise_event)
                 { success: false, error: e.message }
               end
 
               def select_coping_strategy(appraisal_id:, coping_type:, **)
-                log.debug("[lex-appraisal] select_coping appraisal_id=#{appraisal_id}")
                 record = engine.select_coping(appraisal_id: appraisal_id, coping_type: coping_type)
-                return { success: false, error: 'appraisal not found' } unless record
+                unless record
+                  log.debug { 'action=select_coping_strategy status=skipped reason=appraisal_not_found' }
+                  return { success: false, error: 'appraisal not found' }
+                end
 
+                log.debug { "action=select_coping_strategy assigned=#{!record.coping_strategy.nil?}" }
                 { success: true, appraisal: record.to_h }
               rescue StandardError => e
-                log.error("[lex-appraisal] select_coping error: #{e.message}")
+                handle_exception(e, level: :error, operation: :select_coping_strategy)
                 { success: false, error: e.message }
               end
 
               def add_coping_strategy(name:, coping_type:, effectiveness:, **)
-                log.debug("[lex-appraisal] add_coping_strategy name=#{name}")
                 added = engine.add_coping_strategy(name: name, coping_type: coping_type, effectiveness: effectiveness)
+                if added
+                  log.debug { 'action=add_coping_strategy status=added' }
+                else
+                  log.warn { 'action=add_coping_strategy status=skipped reason=invalid_type_or_capacity' }
+                end
                 { success: added, name: name, coping_type: coping_type }
               rescue StandardError => e
-                log.error("[lex-appraisal] add_coping_strategy error: #{e.message}")
+                handle_exception(e, level: :error, operation: :add_coping_strategy)
                 { success: false, error: e.message }
               end
 
               def evaluate_coping(appraisal_id:, **)
-                log.debug("[lex-appraisal] evaluate_coping id=#{appraisal_id}")
                 result = engine.evaluate_coping(appraisal_id: appraisal_id)
+                log.debug do
+                  "action=evaluate_coping assigned=#{result.key?(:coping)} resolved=#{result[:resolved]} " \
+                    "effectiveness=#{result[:effectiveness]}"
+                end
                 { success: true }.merge(result)
               rescue StandardError => e
-                log.error("[lex-appraisal] evaluate_coping error: #{e.message}")
+                handle_exception(e, level: :error, operation: :evaluate_coping)
                 { success: false, error: e.message }
               end
 
               def emotional_pattern(**)
-                log.debug('[lex-appraisal] emotional_pattern')
                 pattern = engine.emotional_pattern
+                log.debug { "action=emotional_pattern categories=#{pattern.size}" }
                 { success: true, pattern: pattern }
               rescue StandardError => e
-                log.error("[lex-appraisal] emotional_pattern error: #{e.message}")
+                handle_exception(e, level: :error, operation: :emotional_pattern)
                 { success: false, error: e.message }
               end
 
               def update_appraisal(**)
-                log.debug('[lex-appraisal] update_appraisal (decay cycle)')
-                engine.decay_all
+                records = engine.decay_all
+                log.debug { "action=update_appraisal decayed=#{records.size}" } if records.any?
                 { success: true }
               rescue StandardError => e
-                log.error("[lex-appraisal] update_appraisal error: #{e.message}")
+                handle_exception(e, level: :error, operation: :update_appraisal)
                 { success: false, error: e.message }
               end
 
               def appraisal_stats(**)
-                log.debug('[lex-appraisal] appraisal_stats')
                 data = engine.to_h
                 unresolved = engine.unresolved.size
+                log.debug { "action=appraisal_stats appraisals=#{data[:appraisals].size} unresolved=#{unresolved}" }
                 {
                   success:      true,
                   total:        data[:appraisals].size,
@@ -89,7 +105,7 @@ module Legion
                   pattern:      engine.emotional_pattern
                 }
               rescue StandardError => e
-                log.error("[lex-appraisal] appraisal_stats error: #{e.message}")
+                handle_exception(e, level: :error, operation: :appraisal_stats)
                 { success: false, error: e.message }
               end
 

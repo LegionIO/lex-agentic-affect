@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,30 +9,35 @@ module Legion
         module Resonance
           module Runners
             module CognitiveResonance
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def present_input(input:, engine: nil, **)
                 resonance_engine = engine || default_engine
-                return { success: false, error: :empty_input } if input.nil? || input.empty?
+                if input.nil? || input.empty?
+                  log.debug { 'action=present_input status=skipped reason=empty_input' }
+                  return { success: false, error: :empty_input }
+                end
 
                 result = resonance_engine.present_input(input: input)
-                log.debug("[cognitive_resonance] present_input outcome=#{result[:outcome]} " \
-                          "category=#{result[:category_id][0..7]}")
+                log.debug { "action=present_input outcome=#{result[:outcome]} quality=#{result[:quality].round(3)}" }
                 { success: true }.merge(result)
               end
 
               def classify(input:, engine: nil, **)
                 resonance_engine = engine || default_engine
-                return { success: false, error: :empty_input } if input.nil? || input.empty?
+                if input.nil? || input.empty?
+                  log.debug { 'action=classify status=skipped reason=empty_input' }
+                  return { success: false, error: :empty_input }
+                end
 
                 normalized = input.map { |v| v.to_f.clamp(0.0, 1.0) }
                 match = resonance_engine.best_match(normalized)
 
                 if match
                   quality_label = Helpers::Constants.match_label(match[:quality])
-                  log.debug("[cognitive_resonance] classify category=#{match[:id][0..7]} " \
-                            "quality=#{match[:quality].round(3)} label=#{quality_label}")
+                  log.debug { "action=classify quality=#{match[:quality].round(3)} label=#{quality_label}" }
                   {
                     success:     true,
                     found:       true,
@@ -39,7 +46,7 @@ module Legion
                     label:       quality_label
                   }
                 else
-                  log.debug('[cognitive_resonance] classify found=false (no categories)')
+                  log.debug { 'action=classify status=skipped reason=no_categories' }
                   { success: true, found: false, category_id: nil, quality: 0.0, label: :none }
                 end
               end
@@ -50,7 +57,7 @@ module Legion
                 new_vigilance    = resonance_engine.adjust_vigilance(amount: clamped_amount)
                 vigilance_label  = Helpers::Constants.vigilance_label(new_vigilance)
 
-                log.debug("[cognitive_resonance] vigilance=#{new_vigilance.round(3)} label=#{vigilance_label}")
+                log.debug { "action=adjust_vigilance vigilance=#{new_vigilance.round(3)} label=#{vigilance_label}" }
                 {
                   success:         true,
                   vigilance:       new_vigilance,
@@ -62,21 +69,23 @@ module Legion
               def resonance_report(engine: nil, **)
                 resonance_engine = engine || default_engine
                 report = resonance_engine.resonance_report
-                log.debug("[cognitive_resonance] report categories=#{report[:category_count]} " \
-                          "vigilance=#{report[:vigilance].round(3)}")
+                log.debug do
+                  "action=resonance_report categories=#{report[:category_count]} " \
+                    "vigilance=#{report[:vigilance].round(3)}"
+                end
                 { success: true }.merge(report)
               end
 
               def category_count(engine: nil, **)
                 resonance_engine = engine || default_engine
                 count = resonance_engine.category_count
-                log.debug("[cognitive_resonance] category_count=#{count}")
+                log.debug { "action=category_count count=#{count}" }
                 { success: true, count: count }
               end
 
               def reset_engine(**)
                 @default_engine = nil
-                log.debug('[cognitive_resonance] engine reset')
+                log.info { 'action=reset_engine status=reset' }
                 { success: true, reset: true }
               end
 

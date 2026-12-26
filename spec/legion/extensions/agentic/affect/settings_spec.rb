@@ -29,7 +29,8 @@ RSpec.describe Legion::Extensions::Agentic::Affect do
         abort 'missing client' unless Legion::Extensions::Agentic::Affect::Motivation::Client.new.signal_drive(drive: :novelty, signal: 0.8)[:success]
         client = Legion::Extensions::Agentic::Affect::Emotion::Client.new
         valences = [client.evaluate_partner_absence[:valence]]
-        abort 'ignored confidence threshold' unless client.gut_instinct(valences: valences)[:reliable] == false
+        evidence = %w[first second].map { |id| { event_id: id, direction: :support } }
+        abort 'ignored confidence threshold' unless client.gut_instinct(valences: valences, memory_signals: evidence)[:reliable] == false
 
         updated = { initiative_drive: { max_clarification_bonus: 0.01 }, reappraisal: { max_tokens: 80 } }
         File.write(file.path, Legion::JSON.dump({ extensions: { agentic: { affect: updated } } }))
@@ -39,7 +40,7 @@ RSpec.describe Legion::Extensions::Agentic::Affect do
         abort 'stale vigilance' unless engine.present_input(input: [0, 1])[:created]
         abort 'stale capacity' unless engine.category_count == 2
         abort 'stale bonus' unless drive.call(reports: [], uncertainty: 1.0, inferred: true)[:clarification_bonus] == 0.01
-        abort 'missing defaults' unless client.gut_instinct(valences: valences)[:reliable]
+        abort 'missing defaults' unless client.gut_instinct(valences: valences, memory_signals: evidence)[:reliable]
       end
     RUBY
     expect(status).to be_success, output
@@ -57,7 +58,8 @@ RSpec.describe Legion::Extensions::Agentic::Affect do
       expect(host.settings[:emotion]).to be(false)
       valence = host.evaluate_partner_absence[:valence]
       expect(valence[:urgency]).to eq(0.85)
-      expect(host.gut_instinct(valences: [valence])[:reliable]).to be(false)
+      support = %w[first second].map { |id| { event_id: id, direction: :support } }
+      expect(host.gut_instinct(valences: [valence], memory_signals: support)[:reliable]).to be(false)
       expect(Legion::Extensions::Agentic::Affect::Helpers::InitiativeDrive.call(reports: [], uncertainty: 1.0, inferred: true)[:reports]).to eq(0)
       expect(Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnhancer.available?).to be(false)
     end

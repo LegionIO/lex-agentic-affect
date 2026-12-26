@@ -5,7 +5,7 @@ Domain consolidation gem for emotion, affect, and motivational processing. Bundl
 ## Overview
 
 **Gem**: `lex-agentic-affect`
-**Version**: 0.1.15
+**Version**: 0.1.19
 **Namespace**: `Legion::Extensions::Agentic::Affect`
 
 ## Sub-Modules
@@ -32,23 +32,30 @@ Domain consolidation gem for emotion, affect, and motivational processing. Bundl
 
 ## Actors
 
-The table lists default intervals. The host reads
-`extensions.agentic.affect.emotion.momentum.interval_seconds` and
-`extensions.agentic.affect.reappraisal.interval_seconds` when it starts the
-corresponding timers. Both accept positive whole seconds.
+The table lists default intervals. Under `extensions.agentic.affect`, configure
+`interval_seconds` for `emotion.momentum`, `empathy`, `fatigue`, `flow`,
+`interoception`, `mood`, `reappraisal`, `regulation`, `resilience` and
+`somatic_marker`. The host reads positive whole seconds at timer startup.
 
 | Actor | Interval | What It Does |
 |-------|----------|--------------|
 | `Emotion::Actor::MomentumDecay` | Every 60s | Decays emotional momentum |
 | `Empathy::Actor::DecayModels` | Every 300s | Decays stale mental models in empathy store |
-| `Fatigue::Actor::UpdateFatigue` | Every 60s | Advances fatigue accumulation and recovery |
-| `Flow::Actor::UpdateFlow` | Every 30s | Updates flow state detection |
+| `Fatigue::Actor::UpdateFatigue` | Every 60s | Applies measured load or continues explicit rest |
+| `Flow::Actor::UpdateFlow` | Every 30s | Evaluates measured work or a reported interruption |
 | `Interoception::Actor::Decay` | Every 60s | Decays interoceptive body state signals |
-| `Mood::Actor::UpdateMood` | Every 60s | Updates mood baseline |
+| `Mood::Actor::UpdateMood` | Every 60s | Updates mood from valid timing or emotional measurements |
 | `Reappraisal::Actor::AutoRegulate` | Every 300s | Processes pending emotional events |
 | `Regulation::Actor::RegulateEmotion` | Every 60s | Runs skill decay maintenance (background only — not live regulation) |
 | `Resilience::Actor::UpdateResilience` | Every 120s | Updates resilience and recovery metrics |
 | `SomaticMarker::Actor::Decay` | Every 30s | Decays somatic marker strength |
+
+Fatigue, Flow, Mood and Resilience run through the native LegionIO runner
+without task generation or relationship checks. Callers supply measurements
+in `tick_results:`. A scheduled call with no measurements returns the current
+state with `status: :skipped` and leaves history alone. Explicit rest and
+recovery from an active adversity continue on the timer. The host can report
+the runner invocation as completed even when the measurement was skipped.
 
 ## Installation
 
@@ -173,7 +180,8 @@ weights must sum to 1. Windows and saturation counts are positive integers.
 | `valence.signal_defaults` | `urgency_hint` 0, `domain_weight` 0.5, `impact_scope` 0.3, `reversibility` 0.5, `outcome_severity` 0.3, `novelty_score` 0.5 |
 | `valence.urgency_weights` | `deadline` 0.5, `source` 0.3, `hint` 0.2 |
 | `valence.importance_weights` | `domain` 0.3, `impact` 0.2, `irreversibility` 0.25, `severity` 0.25 |
-| `gut.memory_saturation` | `10` memory signals |
+| `gut.min_support` | `2` independent supporting events, integer at least 2 |
+| `gut.memory_saturation` | `10` independent supporting events |
 | `gut.confidence_weights` | `consensus` 0.6, `evidence` 0.4 |
 | `gut.confidence_threshold` | `0.5`, unless the caller passes a threshold |
 | `gut.thresholds` | `alarm_urgency` 0.7, `alarm_importance` 0.7, `heightened_arousal` 0.7, `explore_novelty` 0.7, `explore_familiarity` 0.3, `attend_importance` 0.6, `calm_arousal` 0.2 |
@@ -185,10 +193,46 @@ Keep `calm_arousal` below `heightened_arousal`. Signal classification still
 checks for an alarm first. A lower memory saturation makes each observation
 contribute more evidence until the evidence score reaches 1.
 
+Pass the number of **prior** accepted events in the current owner's project
+and domain through `domain_count:`. The runner divides this count by
+`valence.familiarity_saturation` and caps the result at 1. An explicit zero
+starts a new history. Supplying a count keeps the calculation independent of
+the receiver's baseline. A standalone client can omit the argument to maintain
+its own domain counters and moving baseline.
+
+```ruby
+client = Legion::Extensions::Agentic::Affect::Emotion::Client.new
+result = client.evaluate_valence(signal: {}, domain: 'review', domain_count: 12)
+outcomes = [
+  { event_id: 'check-a', direction: :support },
+  { event_id: 'check-b', direction: :support }
+]
+client.gut_instinct(valences: [result[:valence]], memory_signals: outcomes)
+```
+
+The caller must select verified outcomes for the same owner, project and
+decision. Each row contains an opaque event ID and a direction of `:support`
+or `:contradict`. Repeated copies count once. Conflicting copies of the same
+event and untyped entries contribute nothing. A valence alone describes a
+signal and cannot establish agreement. The caller must check `:reliable`
+before using a signal to decide an action.
+
+The example gives familiarity 0.12 and confidence 0.68 under the defaults.
+A third independent event in the opposite direction cuts that confidence to
+about 0.227. The score multiplies the weighted consensus and evidence score
+by the positive margin of supporting over contrary events divided by the total.
+Below the support minimum, confidence is zero even when the threshold is zero.
+
 ## Notes
 
 - `Affect::Motivation` reads the optional `:extinction` level from `tick_results` to update the survival drive.
 - `Regulation::Actor::RegulateEmotion` calls `update_emotional_regulation` (skill decay), not `regulate_emotion` which requires a live emotion signal and cannot be safely called as a background tick.
+
+## Reading the logs
+
+At debug level, `action=evaluate_valence` identifies scoped scoring and reports the four dimensions. `action=gut_instinct` reports independent support and contradiction counts, the confidence threshold and whether the resulting signal was reliable. `action=initiative_drive` shows how many human outcomes were accepted and why the clarification bonus changed. The records omit the original observations and event identifiers.
+
+Empty maintenance ticks are quiet. A nonempty batch with no usable measurement reports a skip reason. Info events record changes such as entering rest or committing a goal. When optional reappraisal is enabled, the native logs distinguish provider availability, invalid output and an accepted result without copying the prompt or reply.
 
 ## Development
 

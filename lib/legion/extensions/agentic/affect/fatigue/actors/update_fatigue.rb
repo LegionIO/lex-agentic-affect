@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require 'legion/extensions/actors/every'
+require 'legion/extensions/agentic/affect/settings'
+require 'legion/extensions/agentic/affect/helpers/validation'
 
 module Legion
   module Extensions
@@ -13,12 +15,14 @@ module Legion
                 Legion::Extensions::Agentic::Affect::Fatigue::Runners::Fatigue
               end
 
-              def runner_function
-                'update_fatigue'
+              def function(**)
+                :update_fatigue
               end
 
               def time
-                60
+                interval = settings[:interval_seconds]
+                Legion::Extensions::Agentic::Affect::Helpers::Validation.positive_integer!(value: interval, path: 'fatigue.interval_seconds')
+                interval
               end
 
               def run_now?
@@ -26,7 +30,7 @@ module Legion
               end
 
               def use_runner?
-                false
+                true
               end
 
               def check_subtask?

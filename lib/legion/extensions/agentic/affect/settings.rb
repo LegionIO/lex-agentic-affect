@@ -18,6 +18,14 @@ module Legion
         def self.default_settings(**)
           {
             emotion:          emotion_defaults,
+            empathy:          { interval_seconds: 300 },
+            fatigue:          { interval_seconds: 60 },
+            flow:             { interval_seconds: 30 },
+            interoception:    { interval_seconds: 60 },
+            mood:             { interval_seconds: 60 },
+            regulation:       { interval_seconds: 60 },
+            resilience:       { interval_seconds: 120 },
+            somatic_marker:   { interval_seconds: 30 },
             # Deployments may reduce the signal strengths and bonus, never reverse or amplify them.
             initiative_drive: {
               report_limit: INITIATIVE_REPORT_CEILING,
@@ -76,6 +84,7 @@ module Legion
             },
             gut:                     {
               confidence_threshold: 0.5,
+              min_support:          2,
               memory_saturation:    10,
               confidence_weights:   { consensus: 0.6, evidence: 0.4 },
               thresholds:           {
