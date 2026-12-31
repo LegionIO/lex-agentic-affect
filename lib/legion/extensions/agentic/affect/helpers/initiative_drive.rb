@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
 require 'legion/extensions/agentic/affect/settings'
 require 'legion/extensions/agentic/affect/motivation/helpers/constants'
 require 'legion/extensions/agentic/affect/motivation/helpers/drive_state'
@@ -14,6 +15,8 @@ module Legion
           # Self supplies one topic at a time. Fresh models keep reads idempotent.
           module InitiativeDrive
             VALID_OUTCOMES = [true, false].freeze
+
+            extend Legion::Logging::Helper
 
             module_function
 
@@ -35,7 +38,14 @@ module Legion
               # Preserve the six-decimal score contract without rounding a configured cap upward.
               ceiling = options[:max_clarification_bonus].to_f.floor(6)
               bonus = (drives.drive_level(:novelty) - baseline).round(6).clamp(0.0, ceiling)
-              { clarification_bonus: bonus, reason: bonus.positive? ? reason : :neutral,
+              decision = bonus.positive? ? reason : :neutral
+              if bonus.positive? || (reports.is_a?(Array) && reports.any?)
+                log.debug do
+                  "action=initiative_drive reports=#{reward.tick_count} prediction_error=#{reward.last_rpe.round(6)} " \
+                    "reason=#{decision} bonus=#{bonus}"
+                end
+              end
+              { clarification_bonus: bonus, reason: decision,
                 reports: reward.tick_count, prediction_error: reward.last_rpe.round(6) }
             end
 

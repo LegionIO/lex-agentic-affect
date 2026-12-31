@@ -23,6 +23,31 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Mood::Runners::Mood do
       expect(result[:mood]).to be_a(Symbol)
     end
 
+    it 'cannot invent mood observations from idle timers or incomplete telemetry' do
+      10.times { client.update_mood }
+      [{ elapsed: 1 }, { budget: 2 }, { elapsed: -1, budget: 2 }, { elapsed: 1, budget: 0 },
+       { emotional_evaluation: { status: :failed, magnitude: 1.0 } },
+       { emotional_evaluation: { valence: {}, arousal: Float::NAN } }].each do |tick|
+        expect(client.update_mood(tick_results: tick)).to include(status: :skipped, mood: :neutral)
+      end
+      expect(client.mood_stats[:ticks_processed]).to eq(0)
+      expect(client.mood_history[:entries]).to be_empty
+    end
+
+    it 'uses fractional utilization with integer timing and preserves energy without a new timing sample' do
+      other = Legion::Extensions::Agentic::Affect::Mood::Client.new
+      10.times do
+        client.update_mood(tick_results: { elapsed: 3, budget: 4 })
+        other.update_mood(tick_results: { elapsed: 3.0, budget: 4.0 })
+      end
+      energy = client.current_mood[:energy]
+      expect(energy).to be < 0.5
+      expect(energy).to eq(other.current_mood[:energy])
+      10.times { client.update_mood(tick_results: { emotional_evaluation: { arousal: 0.0 } }) }
+      expect(client.current_mood[:energy]).to eq(energy)
+      expect(client.mood_stats[:ticks_processed]).to eq(20)
+    end
+
     it 'handles valence hash from emotion' do
       results = tick_results.merge(
         emotional_evaluation: {

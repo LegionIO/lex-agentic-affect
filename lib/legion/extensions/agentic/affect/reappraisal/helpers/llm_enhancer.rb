@@ -43,13 +43,27 @@ module Legion
                 raise ArgumentError, 'agentic.affect must be a hash' unless affect.is_a?(Hash)
 
                 options = affect[:reappraisal]
-                return unless inference_available?(options: options)
+                unless inference_available?(options: options)
+                  reason = options[:llm_enabled] ? :provider_unavailable : :disabled
+                  log.debug { "action=generate_reappraisal status=skipped reason=#{reason}" }
+                  return
+                end
 
                 event = { event_content: event_content, initial_appraisal: initial_appraisal,
                           strategy: strategy, valence: valence, intensity: intensity }
                 result = request(event: event, max_tokens: options[:max_tokens])
-                return unless result in { valid: true, data: { new_appraisal: String => text, **nil } }
-                return if text.strip.empty?
+                return if result.nil?
+
+                unless result in { valid: true, data: { new_appraisal: String => text, **nil } }
+                  log.warn { 'action=generate_reappraisal status=skipped reason=invalid_response' }
+                  return
+                end
+                if text.strip.empty?
+                  log.warn { 'action=generate_reappraisal status=skipped reason=empty_appraisal' }
+                  return
+                end
+
+                log.debug { 'action=generate_reappraisal status=accepted' }
 
                 { new_appraisal: text.strip }
               rescue IOError, SystemCallError, Timeout::Error => e
@@ -80,9 +94,15 @@ module Legion
               def request(event:, max_tokens:, **)
                 # Service calls retain policy, audit and metering but skip GAIA advisory.
                 # Debate is a separate source of nested inference.
-                Object.new.extend(Legion::LLM::Helper).llm_structured(
-                  messages: [{ role: :user, content: json_dump(event) }],
-                  system: SYSTEM_PROMPT, schema: response_schema, caller: caller_metadata,
+                helper = Object.new.extend(Legion::LLM::Helper)
+                content = json_dump(event)
+                schema = response_schema
+                metadata = caller_metadata
+                log.unknown('action=gaia_llm_call source=lex-agentic-affect operation=generate_reappraisal api=structured ' \
+                            "input_bytes=#{content.bytesize} system_bytes=#{SYSTEM_PROMPT.bytesize} max_tokens=#{max_tokens}")
+                helper.llm_structured(
+                  messages: [{ role: :user, content: content }],
+                  system: SYSTEM_PROMPT, schema: schema, caller: metadata,
                   max_tokens: max_tokens, tools: [], tool_choice: { mode: :none }, debate: false
                 )
               rescue IOError, SystemCallError, Timeout::Error, Legion::JSON::ParseError, Legion::LLM::LLMError => e

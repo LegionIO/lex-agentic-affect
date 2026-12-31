@@ -67,7 +67,6 @@ module Legion
 
               def adjust_vigilance(amount:, **)
                 @vigilance = (vigilance + amount).clamp(0.0, 1.0)
-                log.debug("[cognitive_resonance] vigilance adjusted to #{@vigilance.round(3)}")
                 @vigilance
               end
 
@@ -98,8 +97,7 @@ module Legion
               def resonate_with(match:, normalized:, threshold:, rate:, **)
                 category = @categories[match[:id]]
                 category.update_prototype!(input: normalized, learning_rate: rate)
-                log.debug("[cognitive_resonance] resonance with category #{match[:id][0..7]} " \
-                          "quality=#{match[:quality].round(3)} vigilance=#{threshold.round(3)}")
+                log.debug { "action=resonate_with quality=#{match[:quality].round(3)} vigilance=#{threshold.round(3)}" }
                 {
                   outcome:     :resonance,
                   category_id: match[:id],
@@ -113,8 +111,10 @@ module Legion
                 prune!(limit: limit - 1) if limit.positive?
                 category = Legion::Extensions::Agentic::Affect::Resonance::Helpers::Category.new(prototype: normalized)
                 @categories[category.id] = category if limit.positive?
-                log.debug("[cognitive_resonance] new category #{category.id[0..7]} " \
-                          "total=#{@categories.size} vigilance=#{threshold.round(3)}")
+                log.debug do
+                  "action=create_category retained=#{limit.positive?} total=#{@categories.size} " \
+                    "vigilance=#{threshold.round(3)}"
+                end
                 {
                   outcome:     :new_category,
                   category_id: category.id,
@@ -130,7 +130,7 @@ module Legion
 
                 oldest = @categories.values.min_by(excess) { |category| category.last_matched_at || Time.at(0) }
                 oldest.each { |category| @categories.delete(category.id) }
-                log.debug("[cognitive_resonance] pruned #{excess} oldest categories")
+                log.debug { "action=prune_categories removed=#{excess} remaining=#{@categories.size}" }
               end
             end
           end

@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+require 'legion/extensions/agentic/affect/helpers/validation'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,19 +10,31 @@ module Legion
         module Resilience
           module Runners
             module Resilience
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
+              include Legion::Extensions::Agentic::Affect::Helpers::Validation
 
               def update_resilience(tick_results: {}, **)
-                detect_adversities(tick_results)
+                tick = affect_measured_tick(values: tick_results)
+                measured = measured_resilience?(tick_results: tick)
+                detect_adversities(tick) if measured
+                active = adversity_tracker.active_adversities.any?
                 recovery = adversity_tracker.tick_recovery
-                resilience_model.update_from_tracker(adversity_tracker)
+                resilience_model.update_from_tracker(adversity_tracker) if measured || active
 
-                log.debug("[resilience] active=#{recovery[:active_count]} " \
-                          "resolved=#{recovery[:resolved_count]} " \
-                          "composite=#{resilience_model.composite_score.round(3)}")
+                if measured || active
+                  log.debug do
+                    "action=update_resilience active=#{recovery[:active_count]} resolved=#{recovery[:resolved_count]} " \
+                      "score=#{resilience_model.composite_score.round(3)}"
+                  end
+                elsif tick_results.is_a?(Hash) && tick_results.any?
+                  log.debug { 'action=update_resilience status=skipped reason=no_usable_measurement' }
+                end
 
                 {
+                  success:            true,
+                  status:             measured || active ? :completed : :skipped,
                   active_adversities: recovery[:active_count],
                   resolved_this_tick: recovery[:resolved_count],
                   worst_health:       recovery[:worst_health],
@@ -31,16 +46,19 @@ module Legion
 
               def register_adversity(type:, severity:, context: {}, **)
                 adversity = adversity_tracker.register(type: type, severity: severity, context: context)
-                return { success: false, error: 'invalid type or severity' } unless adversity
+                unless adversity
+                  log.warn { 'action=register_adversity status=skipped reason=invalid_type_or_severity' }
+                  return { success: false, error: 'invalid type or severity' }
+                end
 
-                log.info("[resilience] adversity registered: type=#{type} severity=#{severity}")
+                log.info { "action=register_adversity type=#{type} severity=#{severity}" }
                 { success: true, adversity: adversity }
               end
 
               def resilience_status(**)
                 model_state = resilience_model.to_h
-                log.debug("[resilience] status: #{model_state[:class]} score=#{model_state[:composite]}")
 
+                log.debug { "action=resilience_status class=#{model_state[:class]} score=#{model_state[:composite]}" }
                 model_state.merge(
                   active_adversities:     adversity_tracker.active_adversities.size,
                   total_adversities:      adversity_tracker.total_adversities,
@@ -50,8 +68,10 @@ module Legion
               end
 
               def adversity_report(**)
-                log.debug('[resilience] adversity report')
-
+                log.debug do
+                  "action=adversity_report total=#{adversity_tracker.total_adversities} " \
+                    "worst_health=#{adversity_tracker.worst_health.round(4)}"
+                end
                 {
                   active:    adversity_tracker.active_adversities,
                   by_type:   adversity_tracker.active_by_type,
@@ -63,15 +83,20 @@ module Legion
 
               def dimension_detail(dimension:, **)
                 detail = resilience_model.dimension_detail(dimension.to_sym)
-                return { error: "unknown dimension: #{dimension}" } unless detail
+                unless detail
+                  log.debug { 'action=dimension_detail status=skipped reason=unknown_dimension' }
+                  return { error: "unknown dimension: #{dimension}" }
+                end
 
-                log.debug("[resilience] dimension #{dimension}: #{detail[:value]}")
+                log.debug { "action=dimension_detail value=#{detail[:value]}" }
                 detail
               end
 
               def resilience_stats(**)
-                log.debug('[resilience] stats')
-
+                log.debug do
+                  "action=resilience_stats class=#{resilience_model.classification} " \
+                    "score=#{resilience_model.composite_score.round(3)}"
+                end
                 {
                   composite:              resilience_model.composite_score.round(4),
                   classification:         resilience_model.classification,
@@ -89,11 +114,20 @@ module Legion
               private
 
               def adversity_tracker
-                @adversity_tracker ||= Helpers::AdversityTracker.new
+                @adversity_tracker ||= Legion::Extensions::Agentic::Affect::Resilience::Helpers::AdversityTracker.new
               end
 
               def resilience_model
-                @resilience_model ||= Helpers::ResilienceModel.new
+                @resilience_model ||= Legion::Extensions::Agentic::Affect::Resilience::Helpers::ResilienceModel.new
+              end
+
+              def measured_resilience?(tick_results:, **)
+                scores = [
+                  tick_results.dig(:prediction_engine, :error_rate), tick_results.dig(:conflict, :severity),
+                  tick_results.dig(:fatigue, :energy), tick_results.dig(:emotional_evaluation, :arousal)
+                ]
+                [true, false].include?(tick_results.dig(:trust, :violation)) ||
+                  scores.any? { |value| affect_measurement?(value: value) }
               end
 
               def detect_adversities(tick_results)

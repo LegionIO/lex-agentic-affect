@@ -17,6 +17,23 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Fatigue::Runners::Fatigue do
       expect { client.update_fatigue }.not_to raise_error
     end
 
+    it 'never treats missing or failed observations as work' do
+      500.times { client.update_fatigue }
+      [{ status: :failed, cognitive_load: 0.5 }, { step: :idle }, { emotional_arousal: Float::NAN }].each do |tick|
+        expect(client.update_fatigue(tick_results: tick)).to include(status: :skipped, burnout: false, recommendation: :continue)
+      end
+      expect(client.fatigue_stats[:session]).to include(total_ticks: 0, active_ticks: 0, rest_ticks: 0)
+      expect(client.fatigue_stats[:history]).to be_empty
+    end
+
+    it 'counts explicit zero load and advances ongoing recovery on the timer' do
+      result = client.update_fatigue(tick_results: { cognitive_load: 0.0, emotional_arousal: 0.0 })
+      expect(result).to include(status: :completed)
+      client.enter_rest
+      expect(client.update_fatigue[:energy]).to be > result[:energy]
+      expect(client.fatigue_stats[:session]).to include(total_ticks: 2, active_ticks: 1, rest_ticks: 1)
+    end
+
     it 'returns a valid fatigue level symbol' do
       result = client.update_fatigue
       expected_levels = Legion::Extensions::Agentic::Affect::Fatigue::Helpers::Constants::FATIGUE_LEVELS.keys

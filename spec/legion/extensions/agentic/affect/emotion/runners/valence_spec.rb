@@ -116,6 +116,37 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Emotion::Runners::Valence do
       client.evaluate_valence(signal: {}, domain: :ops)
       expect(client.instance_variable_get(:@domain_counts)[:ops]).to eq(1)
     end
+
+    it 'measures prior domain exposure from the first repeat to saturation' do
+      counts = [0, 1, 12, 100, 140]
+      values = counts.map { |count| client.evaluate_valence(signal: {}, domain: 'ops', domain_count: count).dig(:valence, :familiarity) }
+      expect(values).to eq([0.0, 0.01, 0.12, 1.0, 1.0])
+      expect(client.evaluate_valence(signal: {}, domain_count: 12).dig(:valence, :familiarity)).to be_zero
+      expect(client.instance_variable_get(:@domain_counts)).to be_nil
+      expect(client.emotional_state[:baseline].values.map { |dimension| dimension[:count] }).to all(be_zero)
+    end
+
+    it 'keeps the same scoped scores after a fresh client, receiver reuse and competing domains' do
+      signal = { domain: 'unrelated', domain_count: 90, novelty_score: 0.7 }
+      fresh = client.evaluate_valence(signal: signal, domain: 'ops', domain_count: 0)
+      expect(fresh.dig(:valence, :familiarity)).to eq(0.0)
+      4.times { client.evaluate_valence(signal: signal, domain: 'ops') }
+      expect(client.evaluate_valence(signal: signal, domain: 'ops', domain_count: 0)).to eq(fresh)
+      expect(client.evaluate_valence(signal: signal, domain: 'other', domain_count: 0)).to eq(fresh)
+      config = { emotion: { valence: { familiarity_saturation: 4 } } }
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: config } }) do
+        expect(client.evaluate_valence(signal: signal, domain: 'ops', domain_count: 3).dig(:valence, :familiarity)).to eq(0.75)
+      end
+      expect(client.evaluate_valence(signal: signal, domain: 'ops').dig(:valence, :familiarity)).to eq(0.04)
+    end
+
+    it 'rejects invalid explicit counts before changing receiver state' do
+      [-1, 1.5, '2', false].each do |value|
+        expect { client.evaluate_valence(signal: {}, domain: 'ops', domain_count: value) }.to raise_error(ArgumentError, /domain_count/)
+      end
+      expect(client.instance_variable_get(:@domain_counts)).to be_nil
+      expect(client.emotional_state[:baseline][:familiarity][:count]).to be_zero
+    end
   end
 
   describe '#aggregate_valences' do

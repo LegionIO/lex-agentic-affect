@@ -46,6 +46,25 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Resilience::Runners::Resilie
       result = client.update_resilience(tick_results: {})
       expect(result[:composite_score]).to be_a(Float)
     end
+
+    it 'holds the baseline while idle and records no growth from a failed observation' do
+      before = client.resilience_stats
+      10.times { client.update_resilience }
+      skipped = client.update_resilience(tick_results: { prediction_engine: { status: :failed, error_rate: 0.8 } })
+      expect(skipped).to include(status: :skipped, active_adversities: 0)
+      expect(client.resilience_stats).to eq(before)
+    end
+
+    it 'continues a pending recovery and stops writing samples on completion' do
+      client.register_adversity(type: :prediction_failure, severity: :minor)
+      expect(client.update_resilience).to include(status: :completed)
+      20.times { client.update_resilience }
+      settled = client.resilience_stats
+      expect(settled).to include(active_adversities: 0, total_adversities: 1)
+      expect(settled[:history_size]).to be_positive
+      expect(client.update_resilience).to include(status: :skipped)
+      expect(client.resilience_stats).to eq(settled)
+    end
   end
 
   describe '#register_adversity' do

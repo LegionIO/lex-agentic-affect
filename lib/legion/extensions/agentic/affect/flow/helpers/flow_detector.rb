@@ -20,12 +20,13 @@ module Legion
                 @history = []
               end
 
-              def update(challenge_input:, skill_input:, modifiers: {})
-                @challenge = ema(@challenge, challenge_input.clamp(0.0, 1.0), Constants::FLOW_ALPHA)
-                @skill = ema(@skill, skill_input.clamp(0.0, 1.0), Constants::FLOW_ALPHA)
+              def update(challenge_input:, skill_input:, modifiers: {}, **)
+                @challenge = ema(@challenge, challenge_input.clamp(0.0, 1.0), Legion::Extensions::Agentic::Affect::Flow::Helpers::Constants::FLOW_ALPHA)
+                @skill = ema(@skill, skill_input.clamp(0.0, 1.0), Legion::Extensions::Agentic::Affect::Flow::Helpers::Constants::FLOW_ALPHA)
 
                 @flow_state = classify_state
-                @flow_score = compute_flow_score(modifiers)
+                @flow_state = :disrupted if modifiers[:disrupted] && in_flow?
+                @flow_score = @flow_state == :disrupted ? 0.0 : compute_flow_score(modifiers)
 
                 if @flow_state == :flow
                   @consecutive_flow_ticks += 1
@@ -42,12 +43,12 @@ module Legion
               end
 
               def deep_flow?
-                in_flow? && @consecutive_flow_ticks >= Constants::DEEP_FLOW_THRESHOLD
+                in_flow? && @consecutive_flow_ticks >= Legion::Extensions::Agentic::Affect::Flow::Helpers::Constants::DEEP_FLOW_THRESHOLD
               end
 
               def flow_effects
                 if in_flow?
-                  effects = Constants::FLOW_EFFECTS.dup
+                  effects = Legion::Extensions::Agentic::Affect::Flow::Helpers::Constants::FLOW_EFFECTS.dup
                   if deep_flow?
                     effects[:performance_boost] += 0.05
                     effects[:creativity_boost] += 0.1
@@ -111,7 +112,7 @@ module Legion
                 best_state = :apathy
                 best_score = -1.0
 
-                Constants::STATE_REGIONS.each do |state, region|
+                Legion::Extensions::Agentic::Affect::Flow::Helpers::Constants::STATE_REGIONS.each do |state, region|
                   next unless region[:challenge].cover?(@challenge) && region[:skill].cover?(@skill)
 
                   score = region[:balanced] ? balance_bonus : 0.5
@@ -126,7 +127,7 @@ module Legion
 
               def balance_bonus
                 balance = challenge_skill_balance
-                balance <= Constants::FLOW_ZONE[:balance_tolerance] ? 1.0 : 0.7
+                balance <= Legion::Extensions::Agentic::Affect::Flow::Helpers::Constants::FLOW_ZONE[:balance_tolerance] ? 1.0 : 0.7
               end
 
               def compute_flow_score(modifiers)
@@ -136,9 +137,9 @@ module Legion
                          [0.0, 0.5 - (challenge_skill_balance * 0.5)].max
                        end
 
-                base += Constants::DEEP_FLOW_BONUS if deep_flow?
-                base += Constants::CURIOSITY_BONUS if modifiers[:curiosity_active]
-                base += Constants::LOW_ERROR_BONUS if modifiers[:low_errors]
+                base += Legion::Extensions::Agentic::Affect::Flow::Helpers::Constants::DEEP_FLOW_BONUS if deep_flow?
+                base += Legion::Extensions::Agentic::Affect::Flow::Helpers::Constants::CURIOSITY_BONUS if modifiers[:curiosity_active]
+                base += Legion::Extensions::Agentic::Affect::Flow::Helpers::Constants::LOW_ERROR_BONUS if modifiers[:low_errors]
 
                 base.clamp(0.0, 1.0)
               end
@@ -155,7 +156,7 @@ module Legion
                   skill:      @skill,
                   at:         Time.now.utc
                 }
-                @history.shift while @history.size > Constants::MAX_FLOW_HISTORY
+                @history.shift while @history.size > Legion::Extensions::Agentic::Affect::Flow::Helpers::Constants::MAX_FLOW_HISTORY
               end
             end
           end

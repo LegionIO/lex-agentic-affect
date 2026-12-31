@@ -1,46 +1,27 @@
 # frozen_string_literal: true
 
-module Legion
-  module Extensions
-    module Actors
-      class Every # rubocop:disable Lint/EmptyClass
-      end
-    end
-  end
-end
-
-$LOADED_FEATURES << 'legion/extensions/actors/every'
-
-require_relative '../../../../../../../lib/legion/extensions/agentic/affect/flow/actors/update_flow'
+require 'legion/extensions/agentic/affect/flow/actors/update_flow'
 
 RSpec.describe Legion::Extensions::Agentic::Affect::Flow::Actor::UpdateFlow do
-  subject(:actor) { described_class.new }
+  subject(:actor) { described_class.allocate }
 
-  describe '#runner_class' do
-    it { expect(actor.runner_class).to eq Legion::Extensions::Agentic::Affect::Flow::Runners::Flow }
+  it 'selects the native runner without generating tasks or subtasks' do
+    expect(actor.runner_class).to eq(Legion::Extensions::Agentic::Affect::Flow::Runners::Flow)
+    expect(actor.function).to eq(:update_flow)
+    expect(actor.runner_class.public_instance_methods(false)).to include(actor.function)
+    expect(actor.use_runner?).to be(true)
+    expect(actor.check_subtask?).to be(false)
+    expect(actor.generate_task?).to be(false)
+    expect(actor.run_now?).to be(false)
   end
 
-  describe '#runner_function' do
-    it { expect(actor.runner_function).to eq 'update_flow' }
-  end
-
-  describe '#time' do
-    it { expect(actor.time).to eq 30 }
-  end
-
-  describe '#run_now?' do
-    it { expect(actor.run_now?).to be false }
-  end
-
-  describe '#use_runner?' do
-    it { expect(actor.use_runner?).to be false }
-  end
-
-  describe '#check_subtask?' do
-    it { expect(actor.check_subtask?).to be false }
-  end
-
-  describe '#generate_task?' do
-    it { expect(actor.generate_task?).to be false }
+  it 'uses the configured positive interval' do
+    expect(actor.time).to eq(30)
+    Legion::Settings.with_overlay(extensions: { agentic: { affect: { flow: { interval_seconds: 75 } } } }) do
+      expect(actor.time).to eq(75)
+    end
+    Legion::Settings.with_overlay(extensions: { agentic: { affect: { flow: { interval_seconds: 0 } } } }) do
+      expect { actor.time }.to raise_error(ArgumentError, /interval_seconds/)
+    end
   end
 end

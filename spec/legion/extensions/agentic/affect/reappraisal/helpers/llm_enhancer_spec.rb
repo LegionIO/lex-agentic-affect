@@ -12,6 +12,7 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnh
 
   it 'supports a standalone installation without the optional plugin' do
     hide_const('Legion::LLM')
+    expect(enhancer.log).not_to receive(:unknown)
     expect(enhancer.available?).to be(false)
     expect(enhancer.generate_reappraisal(**event)).to be_nil
   end
@@ -64,6 +65,31 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnh
       expect(result).to eq(new_appraisal: 'The incident exposed a missing recovery step.')
     end
 
+    it 'marks the actual structured call once with the serialized byte sizes and no appraisal text' do
+      input = event.merge(event_content: '復旧の確認')
+      content = Legion::JSON.dump(input)
+      expect(content.bytesize).to be > content.length
+      system_bytes = Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnhancer::SYSTEM_PROMPT.bytesize
+      marker = 'action=gaia_llm_call source=lex-agentic-affect operation=generate_reappraisal api=structured ' \
+               "input_bytes=#{content.bytesize} system_bytes=#{system_bytes} max_tokens=80"
+      expect(enhancer.log).to receive(:unknown).with(marker).once.ordered
+      expect(client).to receive(:structured).once.ordered do |messages:, **|
+        expect(messages).to eq([{ role: :user, content: content }])
+        answer
+      end
+      Legion::Settings.with_overlay(extensions: { agentic: { affect: { reappraisal: { max_tokens: 80 } } } }) do
+        expect(enhancer.generate_reappraisal(**input)).to include(:new_appraisal)
+      end
+    end
+
+    it 'does not mark a request that cannot be serialized' do
+      expect(enhancer.log).not_to receive(:unknown)
+      expect(client).not_to receive(:structured)
+      error = ArgumentError.new('invalid event')
+      allow(enhancer).to receive(:json_dump).and_raise(error)
+      expect { enhancer.generate_reappraisal(**event) }.to raise_error(error)
+    end
+
     it 'uses the extension token budget without mutating operator settings' do
       config = { reappraisal: { max_tokens: 80 }.freeze }.freeze
       expect(client).to receive(:structured).with(hash_including(max_tokens: 80)).and_return(answer)
@@ -73,6 +99,7 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnh
     end
 
     it 'stays local if the plugin is stopped or either layer is disabled' do
+      expect(enhancer.log).not_to receive(:unknown)
       expect(client).not_to receive(:structured)
       allow(Legion::LLM).to receive(:started?).and_return(false)
       expect(enhancer.generate_reappraisal(**event)).to be_nil
@@ -88,6 +115,7 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnh
     end
 
     it 'rejects malformed configuration before dispatch' do
+      expect(enhancer.log).not_to receive(:unknown)
       expect(client).not_to receive(:structured)
       [{ llm_enabled: 'true' }, { max_tokens: 0 }, { max_tokens: 1.5 }].each do |options|
         Legion::Settings.with_overlay(extensions: { agentic: { affect: { reappraisal: options } } }) do
@@ -156,6 +184,7 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::LlmEnh
     end
 
     it 'reports original provider errors and timeouts without retrying via another API' do
+      expect(enhancer.log).to receive(:unknown).with(a_string_including('action=gaia_llm_call')).twice
       [Legion::LLM::LLMError.new('no eligible lane'), Timeout::Error.new('timed out')].each do |error|
         expect(client).to receive(:structured).once.and_raise(error)
         expect(enhancer).to receive(:handle_exception).once.with(equal(error), level: :warn, operation: 'affect.reappraisal.generate').and_call_original

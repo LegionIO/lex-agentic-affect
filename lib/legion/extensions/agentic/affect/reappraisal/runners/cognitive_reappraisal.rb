@@ -23,9 +23,10 @@ module Legion
                 eng = engine || reappraisal_engine
                 event = eng.register_event(content: content, valence: valence, intensity: intensity, appraisal: appraisal)
 
-                log.debug("[cognitive_reappraisal] registered event id=#{event.id[0..7]} " \
-                          "valence=#{event.initial_valence.round(2)} intensity=#{event.initial_intensity.round(2)}")
-
+                log.debug do
+                  "action=register_event valence=#{event.initial_valence.round(3)} " \
+                    "intensity=#{event.initial_intensity.round(3)}"
+                end
                 {
                   success:   true,
                   event_id:  event.id,
@@ -38,6 +39,7 @@ module Legion
 
               def reappraise_event(event_id:, strategy:, new_appraisal:, engine: nil, **)
                 unless Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::Constants.valid_strategy?(strategy)
+                  log.warn { 'action=reappraise_event status=skipped reason=invalid_strategy' }
                   return { success: false, reason: :invalid_strategy, valid_strategies: Legion::Extensions::Agentic::Affect::Reappraisal::Helpers::Constants::STRATEGIES }
                 end
 
@@ -46,10 +48,9 @@ module Legion
                 result = eng.reappraise(event_id: event_id, strategy: strategy, new_appraisal: appraisal)
 
                 if result[:success]
-                  log.info("[cognitive_reappraisal] reappraised event=#{event_id[0..7]} " \
-                           "strategy=#{strategy} change=#{result[:change].round(2)}")
+                  log.info { "action=reappraise_event strategy=#{result[:strategy]} change=#{result[:change].round(3)}" }
                 else
-                  log.debug("[cognitive_reappraisal] reappraisal failed event=#{event_id[0..7]} reason=#{result[:reason]}")
+                  log.debug { "action=reappraise_event status=skipped reason=#{result[:reason]}" }
                 end
 
                 result
@@ -58,7 +59,10 @@ module Legion
               def auto_reappraise_event(event_id:, engine: nil, **)
                 eng   = engine || reappraisal_engine
                 event = eng.events[event_id]
-                return { success: false, reason: :event_not_found } unless event
+                unless event
+                  log.debug { 'action=auto_reappraise_event status=skipped reason=event_not_found' }
+                  return { success: false, reason: :event_not_found }
+                end
 
                 strategy  = select_strategy_for(event: event)
                 appraisal = llm_appraisal_for(event: event, strategy: strategy) ||
@@ -66,10 +70,9 @@ module Legion
                 result    = eng.reappraise(event_id: event_id, strategy: strategy, new_appraisal: appraisal)
 
                 if result[:success]
-                  log.info("[cognitive_reappraisal] auto-reappraised event=#{event_id[0..7]} " \
-                           "strategy=#{strategy}")
+                  log.info { "action=auto_reappraise_event strategy=#{result[:strategy]} change=#{result[:change].round(3)}" }
                 else
-                  log.debug("[cognitive_reappraisal] auto-reappraisal failed: #{result[:reason]}")
+                  log.debug { "action=auto_reappraise_event status=skipped reason=#{result[:reason]}" }
                 end
 
                 result
@@ -78,27 +81,27 @@ module Legion
               def negative_events(engine: nil, **)
                 eng    = engine || reappraisal_engine
                 events = eng.negative_events
-                log.debug("[cognitive_reappraisal] negative events count=#{events.size}")
+                log.debug { "action=negative_events count=#{events.size}" }
                 { events: events.map(&:to_h), count: events.size }
               end
 
               def intense_events(engine: nil, **)
                 eng    = engine || reappraisal_engine
                 events = eng.intense_events
-                log.debug("[cognitive_reappraisal] intense events count=#{events.size}")
+                log.debug { "action=intense_events count=#{events.size}" }
                 { events: events.map(&:to_h), count: events.size }
               end
 
               def most_regulated_events(limit: Legion::Extensions::Agentic::Affect.settings[:reappraisal][:most_regulated_limit], engine: nil, **)
                 eng    = engine || reappraisal_engine
                 events = eng.most_regulated(limit: limit)
-                log.debug("[cognitive_reappraisal] most regulated count=#{events.size}")
+                log.debug { "action=most_regulated_events count=#{events.size}" }
                 { events: events.map(&:to_h), count: events.size }
               end
 
               def reappraisal_status(engine: nil, **)
                 eng = engine || reappraisal_engine
-                log.debug("[cognitive_reappraisal] status: overall=#{eng.overall_regulation_ability.round(2)}")
+                log.debug { "action=reappraisal_status events=#{eng.events.size} reappraisals=#{eng.reappraisal_log.size}" }
                 {
                   overall_regulation_ability: eng.overall_regulation_ability,
                   average_regulation:         eng.average_regulation,
@@ -110,20 +113,26 @@ module Legion
 
               def reappraisal_report(engine: nil, **)
                 eng = engine || reappraisal_engine
-                log.debug('[cognitive_reappraisal] generating report')
-                { success: true, report: eng.reappraisal_report }
+                report = eng.reappraisal_report
+                log.debug do
+                  "action=reappraisal_report events=#{report[:total_events]} " \
+                    "reappraisals=#{report[:total_reappraisals]}"
+                end
+                { success: true, report: report }
               end
 
               def regulate_pending_events(engine: nil, **)
                 eng       = engine || reappraisal_engine
                 events    = eng.events.values
                 checked   = events.size
+                attempted = 0
                 regulated = 0
                 event_ids = []
 
                 events.each do |event|
                   next unless event.negative? && event.reappraisal_count.zero?
 
+                  attempted += 1
                   result = eng.auto_reappraise(event_id: event.id)
                   next unless result[:success]
 
@@ -131,7 +140,7 @@ module Legion
                   event_ids << event.id
                 end
 
-                log.debug("[reappraisal] regulate pending: checked=#{checked} regulated=#{regulated}")
+                log.info { "action=regulate_pending_events checked=#{checked} attempted=#{attempted} regulated=#{regulated}" } if attempted.positive?
                 { checked: checked, regulated: regulated, event_ids: event_ids }
               end
 
