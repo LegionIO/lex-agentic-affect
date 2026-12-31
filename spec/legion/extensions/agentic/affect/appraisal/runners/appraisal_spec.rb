@@ -11,6 +11,14 @@ RSpec.describe Legion::Extensions::Agentic::Affect::Appraisal::Runners::Appraisa
   let(:secondary_high) { { coping_potential: 0.8, control_expectation: 0.7, future_expectancy: 0.6 } }
 
   describe '#appraise_event' do
+    it 'propagates programming errors without converting them into operational failures' do
+      [ArgumentError, NameError, TypeError].each do |kind|
+        error = kind.new('invalid operation')
+        allow(client).to receive(:engine).and_raise(error)
+        expect { client.appraise_event(event: 'observation', primary: primary_joy, secondary: secondary_high) }.to raise_error(error)
+      end
+    end
+
     it 'returns success: true with an appraisal' do
       result = client.appraise_event(event: 'deadline', primary: primary_joy, secondary: secondary_high)
       expect(result[:success]).to be(true)

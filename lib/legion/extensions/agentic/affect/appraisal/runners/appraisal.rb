@@ -17,6 +17,8 @@ module Legion
                 log.debug { "action=appraise_event intensity=#{record.intensity.round(3)} outcome=#{record.emotional_outcome}" }
                 { success: true, appraisal: record.to_h }
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :appraise_event)
                 { success: false, error: e.message }
               end
@@ -32,6 +34,8 @@ module Legion
                 log.info { "action=reappraise_event intensity=#{record.intensity.round(3)} outcome=#{record.emotional_outcome}" }
                 { success: true, appraisal: record.to_h }
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :reappraise_event)
                 { success: false, error: e.message }
               end
@@ -46,6 +50,8 @@ module Legion
                 log.debug { "action=select_coping_strategy assigned=#{!record.coping_strategy.nil?}" }
                 { success: true, appraisal: record.to_h }
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :select_coping_strategy)
                 { success: false, error: e.message }
               end
@@ -59,6 +65,8 @@ module Legion
                 end
                 { success: added, name: name, coping_type: coping_type }
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :add_coping_strategy)
                 { success: false, error: e.message }
               end
@@ -71,6 +79,8 @@ module Legion
                 end
                 { success: true }.merge(result)
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :evaluate_coping)
                 { success: false, error: e.message }
               end
@@ -80,6 +90,8 @@ module Legion
                 log.debug { "action=emotional_pattern categories=#{pattern.size}" }
                 { success: true, pattern: pattern }
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :emotional_pattern)
                 { success: false, error: e.message }
               end
@@ -89,6 +101,8 @@ module Legion
                 log.debug { "action=update_appraisal decayed=#{records.size}" } if records.any?
                 { success: true }
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :update_appraisal)
                 { success: false, error: e.message }
               end
@@ -105,6 +119,8 @@ module Legion
                   pattern:      engine.emotional_pattern
                 }
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :appraisal_stats)
                 { success: false, error: e.message }
               end
@@ -112,7 +128,7 @@ module Legion
               private
 
               def engine
-                @engine ||= Helpers::AppraisalEngine.new
+                @engine ||= Legion::Extensions::Agentic::Affect::Appraisal::Helpers::AppraisalEngine.new
               end
             end
           end

@@ -36,7 +36,7 @@ module Legion
                 match = resonance_engine.best_match(normalized)
 
                 if match
-                  quality_label = Helpers::Constants.match_label(match[:quality])
+                  quality_label = Legion::Extensions::Agentic::Affect::Resonance::Helpers::Constants.match_label(match[:quality])
                   log.debug { "action=classify quality=#{match[:quality].round(3)} label=#{quality_label}" }
                   {
                     success:     true,
@@ -55,7 +55,7 @@ module Legion
                 resonance_engine = engine || default_engine
                 clamped_amount   = amount.to_f.clamp(-1.0, 1.0)
                 new_vigilance    = resonance_engine.adjust_vigilance(amount: clamped_amount)
-                vigilance_label  = Helpers::Constants.vigilance_label(new_vigilance)
+                vigilance_label  = Legion::Extensions::Agentic::Affect::Resonance::Helpers::Constants.vigilance_label(new_vigilance)
 
                 log.debug { "action=adjust_vigilance vigilance=#{new_vigilance.round(3)} label=#{vigilance_label}" }
                 {
@@ -92,7 +92,7 @@ module Legion
               private
 
               def default_engine
-                @default_engine ||= Helpers::ResonanceEngine.new
+                @default_engine ||= Legion::Extensions::Agentic::Affect::Resonance::Helpers::ResonanceEngine.new
               end
             end
           end

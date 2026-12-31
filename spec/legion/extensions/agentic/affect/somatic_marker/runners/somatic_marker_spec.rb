@@ -6,6 +6,14 @@ RSpec.describe Legion::Extensions::Agentic::Affect::SomaticMarker::Runners::Soma
   let(:client) { Legion::Extensions::Agentic::Affect::SomaticMarker::Client.new }
 
   describe '#register_marker' do
+    it 'propagates programming errors without converting them into operational failures' do
+      [ArgumentError, NameError, TypeError].each do |kind|
+        error = kind.new('invalid operation')
+        allow(client).to receive(:store).and_raise(error)
+        expect { client.register_marker(action: :deploy, domain: :ops, valence: 0.7) }.to raise_error(error)
+      end
+    end
+
     it 'returns success: true with marker hash' do
       result = client.register_marker(action: :deploy, domain: :ops, valence: 0.7)
       expect(result[:success]).to be true

@@ -14,7 +14,7 @@ module Legion
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def create_meme(label:, contagion_type: :cognitive, virulence: nil, **)
-                v      = virulence || Helpers::Constants::DEFAULT_VIRULENCE
+                v      = virulence || Legion::Extensions::Agentic::Affect::Contagion::Helpers::Constants::DEFAULT_VIRULENCE
                 result = engine.create_meme(label: label, contagion_type: contagion_type, virulence: v)
 
                 if result.is_a?(Hash) && result[:error]
@@ -27,7 +27,7 @@ module Legion
               end
 
               def register_agent(agent_id:, resistance: nil, **)
-                r      = resistance || Helpers::Constants::DEFAULT_RESISTANCE
+                r      = resistance || Legion::Extensions::Agentic::Affect::Contagion::Helpers::Constants::DEFAULT_RESISTANCE
                 result = engine.register_agent(agent_id: agent_id, resistance: r)
 
                 if result.is_a?(Hash) && result[:error]
@@ -117,15 +117,15 @@ module Legion
               def contagion_status(**)
                 summary = engine.to_h.slice(:meme_count, :agent_count)
                 log.debug { "action=contagion_status agents=#{summary[:agent_count]} memes=#{summary[:meme_count]}" }
-                summary.merge(contagion_types: Helpers::Constants::CONTAGION_TYPES,
-                              max_agents:      Helpers::Constants::MAX_AGENTS,
-                              max_memes:       Helpers::Constants::MAX_MEMES)
+                summary.merge(contagion_types: Legion::Extensions::Agentic::Affect::Contagion::Helpers::Constants::CONTAGION_TYPES,
+                              max_agents:      Legion::Extensions::Agentic::Affect::Contagion::Helpers::Constants::MAX_AGENTS,
+                              max_memes:       Legion::Extensions::Agentic::Affect::Contagion::Helpers::Constants::MAX_MEMES)
               end
 
               private
 
               def engine
-                @engine ||= Helpers::ContagionEngine.new
+                @engine ||= Legion::Extensions::Agentic::Affect::Contagion::Helpers::ContagionEngine.new
               end
             end
           end

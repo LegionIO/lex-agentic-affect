@@ -62,7 +62,7 @@ module Legion
 
               # Return the full skill profile across all strategies.
               def regulation_profile(**)
-                profile = Helpers::Constants::STRATEGIES.to_h do |strategy|
+                profile = Legion::Extensions::Agentic::Affect::Regulation::Helpers::Constants::STRATEGIES.to_h do |strategy|
                   [strategy, regulation_model.skill_for(strategy)]
                 end
 
@@ -99,7 +99,7 @@ module Legion
                 successes  = history.count { |e| e[:success] }
                 total_cost = history.sum { |e| e[:cost] }
 
-                strategy_breakdown = Helpers::Constants::STRATEGIES.to_h do |strategy|
+                strategy_breakdown = Legion::Extensions::Agentic::Affect::Regulation::Helpers::Constants::STRATEGIES.to_h do |strategy|
                   events = history.select { |e| e[:strategy] == strategy }
                   [strategy, { count: events.size, successes: events.count { |e| e[:success] } }]
                 end
@@ -119,7 +119,7 @@ module Legion
               private
 
               def regulation_model
-                @regulation_model ||= Helpers::RegulationModel.new
+                @regulation_model ||= Legion::Extensions::Agentic::Affect::Regulation::Helpers::RegulationModel.new
               end
             end
           end

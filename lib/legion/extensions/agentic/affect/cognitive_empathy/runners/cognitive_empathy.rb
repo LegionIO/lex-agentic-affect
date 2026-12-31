@@ -10,7 +10,6 @@ module Legion
           module Runners
             module CognitiveEmpathy
               include Legion::Logging::Helper
-              include Helpers::Constants
               include Legion::Extensions::Helpers::Lex if defined?(Legion::Extensions::Helpers::Lex)
 
               def process_human_observations(human_observations: [], **)
@@ -134,11 +133,11 @@ module Legion
               private
 
               def engine
-                @engine ||= Helpers::EmpathyEngine.new
+                @engine ||= Legion::Extensions::Agentic::Affect::CognitiveEmpathy::Helpers::EmpathyEngine.new
               end
 
               def accuracy_label(accuracy)
-                ACCURACY_LABELS.each do |range, lbl|
+                Legion::Extensions::Agentic::Affect::CognitiveEmpathy::Helpers::Constants::ACCURACY_LABELS.each do |range, lbl|
                   return lbl if range.cover?(accuracy) # rubocop:disable Legion/Extension/RunnerReturnHash
                 end
                 :blind

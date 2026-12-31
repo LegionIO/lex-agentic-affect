@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.20] - 2026-12-31
+
+### Fixed
+- Propagate argument, constant-resolution and type programming errors from Appraisal and Somatic Marker runners while retaining native reporting for operational failures.
+- Use fully qualified sibling helper and constant paths in the changed Affect runners and Flow detector.
+
 ## [0.1.19] - 2026-12-26
 
 ### Fixed

@@ -37,7 +37,7 @@ module Legion
 
               def signal_drive(drive:, signal:, **)
                 drive_sym = drive.to_sym
-                unless Helpers::Constants::DRIVE_TYPES.include?(drive_sym)
+                unless Legion::Extensions::Agentic::Affect::Motivation::Helpers::Constants::DRIVE_TYPES.include?(drive_sym)
                   log.warn { 'action=signal_drive status=skipped reason=unknown_drive' }
                   return { success: false, error: "unknown drive: #{drive}" }
                 end
@@ -108,7 +108,7 @@ module Legion
               private
 
               def motivation_store
-                @motivation_store ||= Helpers::MotivationStore.new
+                @motivation_store ||= Legion::Extensions::Agentic::Affect::Motivation::Helpers::MotivationStore.new
               end
 
               def extract_drive_signals(tick_results)

@@ -17,7 +17,7 @@ module Legion
                 smoothed = body_budget.report_vital(channel: channel, value: value.to_f)
                 unless smoothed
                   log.warn { 'action=report_vital status=skipped reason=invalid_channel' }
-                  return { success: false, error: :invalid_channel, valid_channels: Helpers::Constants::VITAL_CHANNELS }
+                  return { success: false, error: :invalid_channel, valid_channels: Legion::Extensions::Agentic::Affect::Interoception::Helpers::Constants::VITAL_CHANNELS }
                 end
 
                 deviation = body_budget.deviation_for(channel)
@@ -42,9 +42,9 @@ module Legion
 
               def query_bias(action:, domain: nil, **)
                 bias = body_budget.bias_for_action(action: action, domain: domain)
-                label = if bias > Helpers::Constants::MARKER_POSITIVE_THRESHOLD * Helpers::Constants::MARKER_INFLUENCE
+                label = if bias > Legion::Extensions::Agentic::Affect::Interoception::Helpers::Constants::MARKER_POSITIVE_THRESHOLD * Legion::Extensions::Agentic::Affect::Interoception::Helpers::Constants::MARKER_INFLUENCE
                           :approach
-                        elsif bias < Helpers::Constants::MARKER_NEGATIVE_THRESHOLD * Helpers::Constants::MARKER_INFLUENCE
+                        elsif bias < Legion::Extensions::Agentic::Affect::Interoception::Helpers::Constants::MARKER_NEGATIVE_THRESHOLD * Legion::Extensions::Agentic::Affect::Interoception::Helpers::Constants::MARKER_INFLUENCE
                           :avoid
                         else
                           :neutral
@@ -106,7 +106,7 @@ module Legion
               private
 
               def body_budget
-                @body_budget ||= Helpers::BodyBudget.new
+                @body_budget ||= Legion::Extensions::Agentic::Affect::Interoception::Helpers::BodyBudget.new
               end
             end
           end

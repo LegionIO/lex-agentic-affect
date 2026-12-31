@@ -137,7 +137,7 @@ module Legion
               private
 
               def defusion_engine
-                @defusion_engine ||= Helpers::DefusionEngine.new
+                @defusion_engine ||= Legion::Extensions::Agentic::Affect::Defusion::Helpers::DefusionEngine.new
               end
             end
           end

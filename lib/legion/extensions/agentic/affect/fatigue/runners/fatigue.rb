@@ -69,7 +69,7 @@ module Legion
               end
 
               def enter_rest(mode: :full_rest, **)
-                unless Helpers::Constants::RECOVERY_MODES.include?(mode)
+                unless Legion::Extensions::Agentic::Affect::Fatigue::Helpers::Constants::RECOVERY_MODES.include?(mode)
                   log.warn { 'action=enter_rest status=skipped reason=unknown_recovery_mode' }
                   return { success: false, error: "unknown recovery mode: #{mode}" }
                 end

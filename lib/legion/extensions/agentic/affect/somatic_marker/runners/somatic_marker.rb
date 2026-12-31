@@ -18,6 +18,8 @@ module Legion
                 log.debug { "action=register_marker valence=#{marker.valence.round(3)}" }
                 { success: true, marker: marker.to_h }
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :register_marker)
                 { success: false, error: e.message }
               end
@@ -30,6 +32,8 @@ module Legion
                 end
                 { success: true }.merge(result)
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :evaluate_option)
                 { success: false, error: e.message }
               end
@@ -39,6 +43,8 @@ module Legion
                 log.debug { "action=make_decision options=#{options.size} ranked=#{result[:ranked].size}" }
                 { success: true, decision: result }
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :make_decision)
                 { success: false, error: e.message }
               end
@@ -53,6 +59,8 @@ module Legion
                 log.debug { "action=reinforce valence=#{marker.valence.round(3)}" }
                 { success: true, marker: marker.to_h }
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :reinforce)
                 { success: false, error: e.message }
               end
@@ -67,6 +75,8 @@ module Legion
                 log.debug { "action=update_body composite=#{state.composite_valence.round(3)} stressed=#{state.stressed?}" }
                 { success: true, body_state: state.to_h }
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :update_body)
                 { success: false, error: e.message }
               end
@@ -76,6 +86,8 @@ module Legion
                 log.debug { "action=body_state composite=#{state.composite_valence.round(3)}" }
                 { success: true, body_state: state.to_h }
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :body_state)
                 { success: false, error: e.message }
               end
@@ -85,6 +97,8 @@ module Legion
                 log.debug { "action=markers_for_action count=#{markers.size}" }
                 { success: true, markers: markers.map(&:to_h), count: markers.size }
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :markers_for_action)
                 { success: false, error: e.message }
               end
@@ -94,6 +108,8 @@ module Legion
                 log.debug { "action=recent_decisions count=#{decisions.size}" }
                 { success: true, decisions: decisions, count: decisions.size }
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :recent_decisions)
                 { success: false, error: e.message }
               end
@@ -108,6 +124,8 @@ module Legion
                 end
                 { success: true }.merge(result)
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :update_somatic_markers)
                 { success: false, error: e.message }
               end
@@ -117,6 +135,8 @@ module Legion
                 log.debug { "action=somatic_marker_stats markers=#{stats[:marker_count]} decisions=#{stats[:decision_count]}" }
                 { success: true }.merge(stats)
               rescue StandardError => e
+                raise if e.is_a?(ArgumentError) || e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: :somatic_marker_stats)
                 { success: false, error: e.message }
               end
@@ -124,7 +144,7 @@ module Legion
               private
 
               def store
-                @store ||= Helpers::MarkerStore.new
+                @store ||= Legion::Extensions::Agentic::Affect::SomaticMarker::Helpers::MarkerStore.new
               end
             end
           end

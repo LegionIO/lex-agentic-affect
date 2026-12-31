@@ -134,7 +134,7 @@ module Legion
               private
 
               def model_store
-                @model_store ||= Helpers::ModelStore.new
+                @model_store ||= Legion::Extensions::Agentic::Affect::Empathy::Helpers::ModelStore.new
               end
 
               def build_perspective_narrative(model)
